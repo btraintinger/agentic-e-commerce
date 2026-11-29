@@ -1,26 +1,61 @@
 # Agentic webshop test plan
 
-| Suite                 | What to test                                                 | How                                                                                                     | Libraries                                | CI                             |
-| --------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------ |
-| API contract          | Health, input errors and cart rate limits                    | Call the actual tRPC HTTP handler with Web Requests and no database.                                    | Vitest, tRPC, SuperJSON                  | Required on PRs                |
-| Database integration  | Migrations, catalog queries, cart totals and voucher privacy | Call the API against migrated, deterministically seeded PostgreSQL.                                     | Vitest, PostgreSQL, Drizzle, Postgres.js | Required on PRs                |
-| Agent orchestration   | Tool dispatch, argument validation and error handling        | Run the real agent with a scripted model and mocked tool dependencies.                                  | Vitest, AI SDK `MockLanguageModelV4`     | Required on PRs once built     |
-| Real-model evaluation | Tool choice and answers grounded in fixture data             | Run fixed prompts against a pinned model at temperature 0 with fixture tools, without a UI or database. | Vitest, AI SDK                           | Optional manual or nightly run |
-| React components      | Search and cart controls, loading, empty and error states    | Render interactive components in isolation with controlled state.                                       | Vitest, jsdom, Testing Library           | Required on PRs once built     |
-| Browser end to end    | Search, compare offers and validate a cart                   | Run Chromium against the production build, real API and seeded database with a scripted model.          | Playwright                               | Required on PRs once built     |
+## Suites
 
-## Current suites
+| Suite                 | What it tests                                                       | How                                                                | CI                          |
+| --------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------ | --------------------------- |
+| Unit                  | Cart calculation and the agent scaffold                             | Vitest with fixed inputs and a fixed clock                         | Required on PRs             |
+| API contract          | Health, input errors, and cart rate limits                          | Call the tRPC HTTP handler with Web Requests, without a database   | Required on PRs             |
+| Database integration  | Catalog queries, seeded data rules, cart totals, vouchers           | Call the API against a prepared PostgreSQL                         | Required on PRs             |
+| Semantic search       | Ranking for seasonal, synonym, typo, German, and brand queries      | Rank the embedded catalog with the real embedding model            | Required on PRs             |
+| Agent orchestration   | Tool dispatch, argument validation, and error handling              | Run the agent with a scripted model (AI SDK `MockLanguageModelV4`) | Required once built         |
+| Real-model evaluation | Tool choice and answers grounded in fixture data                    | Run fixed prompts against a pinned model at temperature 0          | Optional, manual or nightly |
+| React components      | Search and cart controls and their loading, empty, and error states | Render in isolation with Vitest, jsdom, and Testing Library        | Required once built         |
+| Browser end to end    | Search, compare offers, and validate a cart                         | Run Playwright against the production build and a seeded database  | Required once built         |
 
-- `test/unit/` covers pure cart calculation and the agent scaffold.
-- `test/api/` exercises the tRPC HTTP contract and rate limits without PostgreSQL.
-- `test/integration/` covers catalog procedures, migration and seed behavior, and cart validation against PostgreSQL.
-- `test/support/` contains the in-process tRPC client and temporary database fixture.
+## Running the tests
 
 ```sh
-pnpm test test/unit test/api
-TEST_DATABASE_URL=postgresql://webshop:webshop@127.0.0.1:5432/webshop pnpm test test/integration
+pnpm test                         # all suites
+pnpm test test/unit test/api      # without a database
 ```
 
-Run `pnpm test` to select all suites. The PostgreSQL suites run when
-`TEST_DATABASE_URL` is set. Use a disposable PostgreSQL instance and a role
-that can create and drop test databases.
+The unit and API suites need no database. The integration suites, including
+semantic search, run when `TEST_DATABASE_URL` is set and are skipped otherwise.
+Set it to a database prepared with `pnpm db:migrate`, `pnpm db:seed`, and
+`pnpm db:embed` (see the [development guide](development.md#database-workflow)).
+
+## Database integration tests
+
+`test/integration/` only reads the prepared database. No test migrates, seeds,
+or embeds, so many runs and test files share one database, and the role needs no
+permission to create databases. Before the first test, a check in
+`test/support/` stops with `TEST_DATABASE_URL is not prepared` if migrations,
+products, or embeddings are missing. `seed.test.ts` asserts the rules of the
+seeded data, such as which vendor sells which category, shipping, delivery days,
+prices, and tags. The cart rate limiter lives in memory and writes nothing.
+
+## Semantic search tests
+
+`test/integration/semantic-search.test.ts` calls `products.list` through the
+tRPC handler. It reads the stored product embeddings and embeds only the query,
+using the real `Xenova/multilingual-e5-small` model. The first run downloads the
+model (about 118 MB), as does CI with a cold cache. The suite takes about
+12 seconds with a warm cache. `SEMANTIC_VERBOSE=1` prints the ten best products
+per query.
+
+The cases are tables in [`semantic-cases.ts`](../test/support/semantic-cases.ts),
+grouped by what a model can get wrong: seasonal queries without product words
+("summer outfit"), synonyms, typos, German, negation, numbers, ambiguous words,
+brands, intent, odd input, pagination, and a literal `q` with filters. Products
+are described by name, category, brand, or tag, never by ID.
+
+- **Assert ranks, never scores.** Search has no similarity threshold, so every
+  query returns the whole catalog. A case checks that a product is in the top K,
+  absent from it, or ahead of another group. Scores differ between CPUs.
+- **Leave room.** Where the catalog has few matches, `K` is one rank wider than
+  the model needs today, so that CPU differences do not fail the suite.
+- **Known gaps.** A case with `gap` is a limit of the model, such as negation
+  ("not waterproof") or price words ("cheap"). It runs under `it.fails`, so it
+  passes while the model is wrong. When a change fixes it, Vitest reports
+  "Expect test to fail". Then remove the `gap`.

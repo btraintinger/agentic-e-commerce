@@ -17,7 +17,7 @@ jobs:
       NEXT_TELEMETRY_DISABLED: "1"
     services:
       db:
-        image: postgres:17-alpine
+        image: pgvector/pgvector:0.8.7-pg17-bookworm
         env:
           POSTGRES_DB: webshop
           POSTGRES_USER: webshop
@@ -41,11 +41,40 @@ jobs:
         with:
           cache: true
       - run: pnpm ci
+      # The embedding model (about 118 MB) is downloaded into the `.cache` of
+      # the transformers package on first use. The tests need it on every run
+      # to embed their queries. Restored after `pnpm ci`, which owns
+      # node_modules. The profile pins the model, revision and dtype. A single
+      # step saves it at the end of a successful job.
+      - uses: actions/cache@v5
+        with:
+          path: node_modules/.pnpm/@huggingface+transformers@*/node_modules/@huggingface/transformers/.cache
+          key: hf-model-v1-${{ runner.os }}-${{ hashFiles('src/catalog/embedding-profile.ts') }}
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm db:migrate
-      - run: pnpm db:seed
+      # `pnpm test` reads the database that `pnpm db:migrate`, `db:seed` and
+      # `db:embed` prepared. A gzip'd dump of it is cached, so most runs only
+      # restore it. The file exists only after an exact hit, and there is no
+      # `restore-keys`, so a stale dump is never used. The key names the
+      # pgvector image of `services.db` and hashes every input of the dump.
+      # Bump `v1` to force a rebuild.
+      - name: Restore the prepared database dump
+        id: db-dump
+        uses: actions/cache/restore@v5
+        with:
+          path: .ci-cache/webshop.sql.gz
+          key: webshop-db-v1-pgvector-0.8.7-pg17-${{ runner.os }}-${{ hashFiles('scripts/ci/**', 'scripts/seed/**', 'scripts/seed.ts', 'scripts/embed-catalog.ts', 'src/catalog/**', 'src/server/db/**', 'drizzle/**', 'drizzle.config.ts', 'pnpm-lock.yaml') }}
+      - run: scripts/ci/prepare-db.sh
+        env:
+          DB_CONTAINER: ${{ job.services.db.id }}
+      # Right away, so the dump is kept even if a test fails.
+      - name: Save the prepared database dump
+        if: steps.db-dump.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: .ci-cache/webshop.sql.gz
+          key: ${{ steps.db-dump.outputs.cache-primary-key }}
       - run: pnpm test
       - name: Cache Next.js build output
         uses: actions/cache@v5

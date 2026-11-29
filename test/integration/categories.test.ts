@@ -27,14 +27,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("PostgreSQL categories", () => {
     ).resolves.toEqual(expected);
   });
 
-  it.each(["missing", "00000000-0000-4000-8000-000000000000"])(
-    "returns NOT_FOUND for category ID %s",
-    async (id) => {
-      await expect(api.categories.products.query({ id })).rejects.toMatchObject(
-        {
-          data: { code: "NOT_FOUND", httpStatus: 404 },
-        },
-      );
-    },
-  );
+  it("returns NOT_FOUND for an unknown category ID", async () => {
+    await expect(
+      api.categories.products.query({
+        id: "00000000-0000-4000-8000-000000000000",
+      }),
+    ).rejects.toMatchObject({ data: { code: "NOT_FOUND", httpStatus: 404 } });
+  });
+
+  it("returns BAD_REQUEST for a malformed category ID", async () => {
+    await expect(
+      api.categories.products.query({ id: "missing" }),
+    ).rejects.toMatchObject({ data: { code: "BAD_REQUEST", httpStatus: 400 } });
+  });
 });
