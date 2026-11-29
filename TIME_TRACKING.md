@@ -2,5 +2,5 @@
 
 | Person | Time |
 |---|---|
-| BernhardTraintinger | 63h 31m |
+| BernhardTraintinger | 63h 36m |
 | Sebastian Lamplmair | 4h 00m |
