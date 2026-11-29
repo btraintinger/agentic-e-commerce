@@ -12,3 +12,7 @@ next-env.d.ts
 # Intellij
 .idea/*
 !.idea/runConfigurations/
+!.idea/vcs.xml
+
+# CI database dump written by scripts/ci/prepare-db.sh
+/.ci-cache/

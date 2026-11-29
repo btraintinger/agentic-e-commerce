@@ -19,12 +19,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("PostgreSQL vendors", () => {
     ).resolves.toEqual(vendor);
   });
 
-  it.each(["missing", "00000000-0000-4000-8000-000000000000"])(
-    "returns NOT_FOUND for vendor ID %s",
-    async (id) => {
-      await expect(api.vendors.byId.query({ id })).rejects.toMatchObject({
-        data: { code: "NOT_FOUND", httpStatus: 404 },
-      });
-    },
-  );
+  it("returns NOT_FOUND for an unknown vendor ID", async () => {
+    await expect(
+      api.vendors.byId.query({ id: "00000000-0000-4000-8000-000000000000" }),
+    ).rejects.toMatchObject({ data: { code: "NOT_FOUND", httpStatus: 404 } });
+  });
+
+  it("returns BAD_REQUEST for a malformed vendor ID", async () => {
+    await expect(
+      api.vendors.byId.query({ id: "missing" }),
+    ).rejects.toMatchObject({ data: { code: "BAD_REQUEST", httpStatus: 400 } });
+  });
 });
