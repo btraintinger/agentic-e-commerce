@@ -10,7 +10,9 @@ import {
   pgTable,
   text,
   uuid,
+  vector,
 } from "drizzle-orm/pg-core";
+import { embeddingProfile } from "../../catalog/embedding-profile";
 
 export type CatalogAttributes = Record<string, string | number | boolean>;
 
@@ -39,6 +41,14 @@ export const products = pgTable(
   },
   (table) => [index().on(table.categoryId)],
 );
+
+export const productEmbeddings = pgTable("product_embeddings", {
+  productId: uuid("product_id")
+    .primaryKey()
+    .references(() => products.id, { onDelete: "cascade" }),
+  profile: text().notNull(),
+  embedding: vector({ dimensions: embeddingProfile.dimensions }).notNull(),
+});
 
 export const variants = pgTable(
   "variants",

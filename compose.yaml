@@ -1,14 +1,14 @@
 services:
   db:
-    image: postgres:17-alpine
+    image: pgvector/pgvector:0.8.7-pg17-bookworm
     environment:
       POSTGRES_DB: webshop
       POSTGRES_USER: webshop
       POSTGRES_PASSWORD: webshop
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${WEBSHOP_DB_PORT:-5432}:5432"
     volumes:
-      - webshop-pg17-data:/var/lib/postgresql/data
+      - webshop-pg17-vector-data:/var/lib/postgresql/data
     healthcheck:
       test:
         [
@@ -26,4 +26,4 @@ services:
       retries: 15
 
 volumes:
-  webshop-pg17-data:
+  webshop-pg17-vector-data:

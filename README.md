@@ -76,6 +76,7 @@ pnpm install --frozen-lockfile
 docker compose up -d --wait
 pnpm db:migrate
 pnpm db:seed
+pnpm db:embed
 pnpm dev
 ```
 
@@ -86,7 +87,8 @@ Open [localhost:3000](http://localhost:3000).
 The Next.js app uses `DATABASE_URL`. Migrations and the seed script use
 `DATABASE_URL_DIRECT`. The defaults in [`.env.example`](.env.example)
 point both variables at the local Compose database. Set `TEST_DATABASE_URL`
-to run integration tests against a disposable PostgreSQL instance. See the
+to the same prepared database (after `pnpm db:migrate`, `pnpm db:seed` and
+`pnpm db:embed`) to run the integration tests with `pnpm test`. See the
 [development guide](doc/development.md).
 
 ---

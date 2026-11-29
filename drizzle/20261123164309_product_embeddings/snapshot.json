@@ -1,0 +1,145 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "5ed5aafc-366f-46f1-bfee-ee20b4da7a74",
+  "prevIds": [
+    "4d2370cf-4054-4a3b-998c-30cb44c25427"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "product_embeddings"
+      ],
+      "writes": [
+        "s|tbl|public.product_embeddings",
+        "n|tbl|public.product_embeddings",
+        "e|tbl|public.product_embeddings",
+        "n|rel|public.product_embeddings",
+        "n|type|public.product_embeddings",
+        "n|rel|public.product_embeddings_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "product_embeddings"
+      ],
+      "writes": [
+        "s|fk|public.product_embeddings.product_embeddings_product_id_products_id_fkey",
+        "n|fk|public.product_embeddings.product_embeddings_product_id_products_id_fkey",
+        "e|fk|public.product_embeddings.product_embeddings_product_id_products_id_fkey",
+        "n|con|public.product_embeddings.product_embeddings_product_id_products_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.product_embeddings",
+        "n|sch|public",
+        "n|tbl|public.products",
+        "n|sch|public",
+        "n|col|public.product_embeddings.product_id",
+        "n|col|public.products.id",
+        "e|uniqueness|public.products.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "product_embeddings",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "product_embeddings",
+        "name": "product_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "product_embeddings",
+        "name": "profile",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "product_embeddings",
+        "name": "embedding",
+        "type": "vector(384)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "product_embeddings",
+        "name": "product_embeddings_product_id_products_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "product_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "products",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "product_embeddings",
+        "name": "product_embeddings_pkey",
+        "columns": [
+          "product_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}
