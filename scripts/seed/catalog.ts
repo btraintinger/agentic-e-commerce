@@ -1,5 +1,5 @@
-import { v5 as uuidV5 } from "uuid";
 import type * as tables from "@/server/db/schema";
+import { id, integer } from "./ids";
 import {
   accessoryProducts,
   clothingProducts,
@@ -8,20 +8,21 @@ import {
   softwareProducts,
   textbookProducts,
 } from "./products";
+import { productTags } from "./tags";
 
-export const seedNumber = 202627;
-const namespace = "2a9674f3-c9b7-4a89-b8d4-cf68a092e90f";
-
-function id(key: string) {
-  return uuidV5(key, namespace);
-}
-
-function integer(key: string, min: number, max: number) {
-  const seed = Number.parseInt(id(`${seedNumber}:${key}`).slice(0, 8), 16);
-  return min + (seed % (max - min + 1));
-}
-
-const groups = [
+// Catalog generation, in the order buildCatalog() runs it. Everything is
+// deterministic: IDs and "random" choices are hashed from readable keys (see
+// ids.ts), so the same code always produces the same catalog.
+//   1. Each category in `groups` becomes a category row.
+//   2. Each product template in products.ts becomes a product row. Its tags
+//      come from tags.ts (authored, price tier, features, marketing).
+//   3. variantChoices() turns a template into variants (sizes, colours,
+//      formats, software durations) with their own prices.
+//   4. createOffers() gives each variant 2-4 offers (1-2 for free software),
+//      limited to the vendors that sell its category. Vendor and warehouse
+//      profiles, shipping rules, delivery days and charm prices live there. Stock levels are added later in seed.ts.
+//   5. Vendors, warehouses and vouchers are fixed lists defined below.
+export const groups = [
   {
     key: "electronics",
     name: "Electronics & Gadgets",
@@ -68,10 +69,9 @@ type VariantChoice = {
   price: number;
   attributes: tables.CatalogAttributes;
 };
-type OfferDraft = Omit<
-  typeof tables.offers.$inferInsert,
-  "deliveryDaysMin" | "deliveryDaysMax" | "stock"
->;
+type OfferDraft = Omit<typeof tables.offers.$inferInsert, "stock">;
+
+export const restockDays = 7;
 
 const vendors = [
   { id: id("vendor:jku"), name: "JKU Campus Shop", rating: 4.8 },
@@ -160,70 +160,51 @@ const vouchers = [
   },
 ] satisfies (typeof tables.vouchers.$inferInsert)[];
 
-const starterProducts = new Set([
-  "JKU Hoodie Premium",
-  "JKU T-Shirt Classic",
-  "JKU Tote Bag Canvas",
-  "JKU Coffee Mug Ceramic",
-  "JKU Water Bottle Stainless",
-  "ThinkPad X1 Carbon Student Edition",
-  "MacBook Air M3 Student Bundle",
-  "Introduction to Algorithms (CLRS)",
-  "Calculus: Early Transcendentals",
-  "Campus Backpack Waterproof 30L",
-  "Rain Jacket Campus Edition",
-  "Campus Hoodie Essentials",
-]);
+// Indices into `vendors`.
+const categoryVendors: Record<CategoryKey, number[]> = {
+  electronics: [0, 1, 2, 4],
+  textbooks: [0, 1, 3, 4],
+  merch: [0],
+  clothing: [0, 1],
+  software: [0, 1, 2],
+  accessories: [0, 1, 2, 4],
+};
 
-const availableTags = [
-  "new",
-  "bestseller",
-  "sale",
-  "trending",
-  "limited",
-  "premium",
-  "budget",
-  "eco-friendly",
-  "wireless",
-  "waterproof",
-  "lightweight",
-  "durable",
-  "ergonomic",
-  "gaming",
-  "professional",
-  "student",
-  "travel",
-  "home",
-  "top-rated",
-  "exclusive",
-];
-
+// Indices into `warehouses`. Linz (0) belongs to the JKU Campus Shop alone.
 const vendorProfiles = [
-  { warehouses: [0], multiplier: 1, paidPercent: 0, paidCosts: [0] },
+  { warehouses: [0], multiplier: 1, freeShippingThreshold: 0, paidCosts: [0] },
   {
-    warehouses: [0, 1, 2, 3],
+    warehouses: [1, 2, 3],
     multiplier: 0.98,
-    paidPercent: 5,
+    freeShippingThreshold: 3900,
     paidCosts: [295, 395],
   },
   {
     warehouses: [1, 2],
     multiplier: 1.02,
-    paidPercent: 15,
+    freeShippingThreshold: 4900,
     paidCosts: [395, 495, 595],
   },
   {
-    warehouses: [0, 1, 2],
+    warehouses: [1, 2],
     multiplier: 0.95,
-    paidPercent: 15,
+    freeShippingThreshold: 2900,
     paidCosts: [395, 495, 595],
   },
   {
     warehouses: [1, 2, 3],
     multiplier: 0.85,
-    paidPercent: 40,
+    freeShippingThreshold: 5000,
     paidCosts: [295, 395, 495, 595, 695],
   },
+];
+
+// Delivery day ranges per warehouse index: [min low, min high, max low, max high].
+const deliveryRanges = [
+  [1, 1, 1, 2],
+  [1, 2, 2, 3],
+  [2, 3, 3, 5],
+  [3, 4, 4, 7],
 ];
 
 const shoeNames = new Set([
@@ -232,6 +213,23 @@ const shoeNames = new Set([
   "Leather Chelsea Boots",
   "Hiking Boots Waterproof",
 ]);
+
+const softwareOptions = [
+  { duration: "1 Year", multiplier: 1 },
+  { duration: "2 Year", multiplier: 1.8 },
+  { duration: "Perpetual", multiplier: 2.5 },
+];
+
+function softwareDurations(
+  name: string,
+  attrs: ProductTemplate["attrs"],
+): { duration: string; multiplier: number }[] {
+  if (attrs.type === "Perpetual" || name.includes("Perpetual"))
+    return [{ duration: "Perpetual", multiplier: 1 }];
+  if (name.includes("1-Year")) return [{ duration: "1 Year", multiplier: 1 }];
+  if (name.includes("2-Year")) return [{ duration: "2 Year", multiplier: 1 }];
+  return softwareOptions;
+}
 
 function variantChoices(
   category: CategoryKey,
@@ -304,11 +302,11 @@ function variantChoices(
             attributes: { duration: "1 Year", price_type: "Free" },
           },
         ];
-      return ["1 Year", "2 Year", "Perpetual"]
+      return softwareDurations(name, attrs)
         .slice(0, integer(key, 1, 3))
-        .map((duration, index) => ({
+        .map(({ duration, multiplier }) => ({
           name: duration,
-          price: Math.round(basePrice * [1, 1.8, 2.5][index]),
+          price: Math.round(basePrice * multiplier),
           attributes: { duration },
         }));
     case "accessories":
@@ -322,46 +320,68 @@ function variantChoices(
   }
 }
 
-function createOffers(variantId: string, basePrice: number): OfferDraft[] {
-  const preferredVendors = vendors
-    .map((vendor, index) => ({ vendor, profile: vendorProfiles[index] }))
+function charmPrice(price: number) {
+  return price <= 500 ? price : Math.round(price / 100) * 100 - 10;
+}
+
+function createOffers(
+  variantId: string,
+  basePrice: number,
+  category: CategoryKey,
+): OfferDraft[] {
+  const digital = category === "software";
+  const preferredVendors = categoryVendors[category]
+    .map((index) => ({
+      vendor: vendors[index],
+      profile: vendorProfiles[index],
+    }))
     .sort(
       (a, b) =>
         integer(`${variantId}:${a.vendor.id}`, 0, 9999) -
         integer(`${variantId}:${b.vendor.id}`, 0, 9999),
     );
-  const count =
-    basePrice === 0 ? integer(variantId, 1, 2) : integer(variantId, 2, 4);
+  const count = Math.min(
+    basePrice === 0 ? integer(variantId, 1, 2) : integer(variantId, 2, 4),
+    preferredVendors.length,
+  );
   return preferredVendors.slice(0, count).map(({ vendor, profile }) => {
     const offerId = id(`offer:${variantId}:${vendor.id}`);
-    const warehouse =
-      warehouses[
-        profile.warehouses[
-          integer(`${offerId}:warehouse`, 0, profile.warehouses.length - 1)
-        ]
+    const warehouseIndex =
+      profile.warehouses[
+        integer(`${offerId}:warehouse`, 0, profile.warehouses.length - 1)
       ];
-    const price =
+    const price = charmPrice(
       Math.round(
         (basePrice *
           profile.multiplier *
           integer(`${offerId}:price`, 92, 108)) /
           10_000,
-      ) * 100;
-    const paid = integer(`${offerId}:paid`, 1, 100) <= profile.paidPercent;
+      ) * 100,
+    );
+    const paid = !digital && price < profile.freeShippingThreshold;
     const shippingCost = paid
       ? profile.paidCosts[
           integer(`${offerId}:shipping`, 0, profile.paidCosts.length - 1)
         ]
       : 0;
+    const [minLow, minHigh, maxLow, maxHigh] = deliveryRanges[warehouseIndex];
+    const deliveryDaysMin = digital
+      ? 0
+      : integer(`${offerId}:delivery-min`, minLow, minHigh);
+    const deliveryDaysMax = digital
+      ? 0
+      : integer(`${offerId}:delivery-max`, maxLow, maxHigh);
     return {
       id: offerId,
       variantId,
       vendorId: vendor.id,
-      warehouseId: warehouse.id,
+      warehouseId: warehouses[warehouseIndex].id,
       price,
       currency: "EUR",
       shippingCost,
-      freeShippingThreshold: shippingCost > 0 ? price * 3 : null,
+      freeShippingThreshold: paid ? profile.freeShippingThreshold : null,
+      deliveryDaysMin,
+      deliveryDaysMax,
     };
   });
 }
@@ -378,24 +398,18 @@ export function buildCatalog() {
 
     for (const template of templates) {
       const productId = id(`product:${key}:${template.name}`);
-      const start = integer(
-        `${productId}:tag-offset`,
-        0,
-        availableTags.length - 1,
-      );
-      const count = integer(`${productId}:tag-count`, 1, 4);
-      const tags = new Set(template.tags);
-      for (let offset = 0; offset < count; offset++)
-        tags.add(availableTags[(start + offset) % availableTags.length]);
-      if (starterProducts.has(template.name.replace(/^(Men's |Women's )/, "")))
-        tags.add("starter-set");
       products.push({
         id: productId,
         categoryId,
         name: template.name,
         description: template.desc,
         brand: template.brand,
-        tags: [...tags],
+        tags: productTags({
+          productId,
+          category: key,
+          template,
+          categoryTemplates: templates,
+        }),
         attributes: template.attrs,
       });
 
@@ -408,7 +422,7 @@ export function buildCatalog() {
           sku: `${template.brand.slice(0, 3).toUpperCase()}-${variantId.slice(0, 8).toUpperCase()}`,
           attributes: choice.attributes,
         });
-        offers.push(...createOffers(variantId, choice.price));
+        offers.push(...createOffers(variantId, choice.price, key));
       }
     }
   }

@@ -11,7 +11,8 @@ import {
   vouchers,
   warehouses,
 } from "@/server/db/schema";
-import { buildCatalog, seedNumber } from "./catalog";
+import { buildCatalog, restockDays } from "./catalog";
+import { seedNumber } from "./ids";
 
 function updates(table: PgTable) {
   return Object.fromEntries(
@@ -38,8 +39,6 @@ export async function seedCatalog(db: Database) {
           variantId: values.default({ defaultValue: firstOffer.variantId }),
           vendorId: values.default({ defaultValue: firstOffer.vendorId }),
           warehouseId: values.default({ defaultValue: firstOffer.warehouseId }),
-          deliveryDaysMin: values.int({ minValue: 1, maxValue: 3 }),
-          deliveryDaysMax: values.int({ minValue: 3, maxValue: 12 }),
           stock: values.valuesFromArray({
             values: [
               { weight: 0.08, values: ["NO"] },
@@ -53,8 +52,14 @@ export async function seedCatalog(db: Database) {
     .dryRun();
 
   const seededOffers = catalog.offers.map((draft, index) => {
-    const { deliveryDaysMin, deliveryDaysMax, stock } = generated.offers[index];
-    return { ...draft, deliveryDaysMin, deliveryDaysMax, stock };
+    const { stock } = generated.offers[index];
+    const restock = stock === "NO" ? restockDays : 0;
+    return {
+      ...draft,
+      deliveryDaysMin: draft.deliveryDaysMin + restock,
+      deliveryDaysMax: draft.deliveryDaysMax + restock,
+      stock,
+    };
   });
 
   await db.transaction(async (transaction) => {
