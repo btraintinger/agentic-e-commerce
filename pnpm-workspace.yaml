@@ -1,2 +1,7 @@
 allowBuilds:
   esbuild: true
+  # Declined: the CPU runtime ships inside onnxruntime-node (its script only
+  # downloads optional CUDA libraries); sharp and protobufjs scripts are not needed.
+  onnxruntime-node: false
+  protobufjs: false
+  sharp: false
