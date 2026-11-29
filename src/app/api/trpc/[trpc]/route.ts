@@ -7,6 +7,7 @@ const handler = (req: Request) =>
     endpoint: "/api/trpc",
     req,
     router: appRouter,
+    allowMethodOverride: true,
     createContext: () => createTRPCContext({ headers: req.headers }),
     onError:
       process.env.NODE_ENV === "development"

@@ -4,7 +4,9 @@ import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import {
   createTRPCClient,
   httpBatchStreamLink,
+  httpLink,
   loggerLink,
+  splitLink,
 } from "@trpc/client";
 import type { inferRouterInputs, inferRouterOutputs } from "@trpc/server";
 import { createTRPCContext } from "@trpc/tanstack-react-query";
@@ -48,10 +50,23 @@ export function TRPCReactProvider({ children }: { children: ReactNode }) {
             console.debug(`[tRPC] ${direction} ${type} ${path}`);
           },
         }),
-        httpBatchStreamLink({
-          url: getTRPCUrl(),
-          transformer: superjson,
-          headers: () => ({ "x-trpc-source": "nextjs-react" }),
+        splitLink({
+          condition: ({ path, input }) =>
+            path === "products.list" &&
+            typeof input === "object" &&
+            input !== null &&
+            "semantic" in input,
+          true: httpLink({
+            url: getTRPCUrl(),
+            transformer: superjson,
+            methodOverride: "POST",
+            headers: { "x-trpc-source": "nextjs-react" },
+          }),
+          false: httpBatchStreamLink({
+            url: getTRPCUrl(),
+            transformer: superjson,
+            headers: () => ({ "x-trpc-source": "nextjs-react" }),
+          }),
         }),
       ],
     }),
