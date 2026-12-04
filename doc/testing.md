@@ -59,3 +59,11 @@ are described by name, category, brand, or tag, never by ID.
   ("not waterproof") or price words ("cheap"). It runs under `it.fails`, so it
   passes while the model is wrong. When a change fixes it, Vitest reports
   "Expect test to fail". Then remove the `gap`.
+
+## Browser prompts
+
+`test/e2e/` replays a chat in Google Chrome with the real WebLLM and embedding
+models, checks the tool calls, and needs WebGPU and a database prepared by
+`pnpm db:migrate`, `pnpm db:seed` and `pnpm db:embed`. It prints how many turns
+used the right tool and arguments. Run it with `pnpm test:prompts`, or
+`pnpm test:prompts:ui` for the Playwright UI. It does not run in CI.

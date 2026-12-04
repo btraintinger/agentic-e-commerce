@@ -16,3 +16,8 @@ next-env.d.ts
 
 # CI database dump written by scripts/ci/prepare-db.sh
 /.ci-cache/
+
+# Playwright
+/playwright-report/
+/test-results/
+/test/e2e/.chrome-profile/
