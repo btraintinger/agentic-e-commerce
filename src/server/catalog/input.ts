@@ -15,6 +15,11 @@ export const semanticQuery = z.object({
       );
       return Math.abs(normSquared - 1) < 0.01;
     }, "Embedding must be unit-normalized"),
+  /**
+   * Keeps only products at most this much farther away than the nearest one,
+   * and products that contain `q` literally. Without it, all products rank.
+   */
+  maxGap: z.number().min(0).max(2).optional(),
 });
 export const productFilters = z
   .object({
