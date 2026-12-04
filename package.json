@@ -22,9 +22,12 @@
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
     "db:seed": "tsx scripts/seed.ts",
-    "db:embed": "tsx scripts/embed-catalog.ts"
+    "db:embed": "tsx scripts/embed-catalog.ts",
+    "test:prompts": "playwright test",
+    "test:prompts:ui": "playwright test --ui"
   },
   "dependencies": {
+    "@ai-sdk/react": "4.0.181",
     "@browser-ai/web-llm": "3.0.4",
     "@huggingface/transformers": "3.8.1",
     "@mlc-ai/web-llm": "^0.2.89",

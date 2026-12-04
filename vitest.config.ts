@@ -13,7 +13,11 @@ export default defineConfig({
         extends: true,
         test: {
           name: "default",
-          exclude: [...configDefaults.exclude, "test/integration/**"],
+          exclude: [
+            ...configDefaults.exclude,
+            "test/integration/**",
+            "test/e2e/**",
+          ],
         },
       },
       {
