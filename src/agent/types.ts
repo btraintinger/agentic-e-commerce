@@ -1,5 +1,28 @@
+/** Types shared by the agent: catalog products, options, cart and tool replies. */
+
 import type { inferRouterOutputs } from "@trpc/server";
 import type { AppRouter } from "@/server/api/root";
+
+export const allTools = [
+  "searchProducts",
+  "addToCart",
+  "addPreviousProduct",
+  "removeFromCart",
+  "setCartQuantity",
+  "clearCart",
+] as const;
+export type ToolName = (typeof allTools)[number];
+
+/** The search arguments that the corrections read and change. */
+export interface SearchArgs {
+  query: string;
+  minPriceEur?: number | null;
+  maxPriceEur?: number | null;
+  gender?: string | null;
+  genderWords?: string | null;
+  size?: string | null;
+}
+export type NumberArgs = { number: number; quantity?: number | null };
 
 export type CatalogProduct =
   inferRouterOutputs<AppRouter>["products"]["list"][number];

@@ -1,3 +1,5 @@
+/** The fixed texts the agent answers with after a tool ran. */
+
 import type { CartLine, ProductOption } from "./types";
 
 const label = ({ name, variantName }: { name: string; variantName: string }) =>
