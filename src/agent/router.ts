@@ -1,65 +1,11 @@
+/** Picks the tools the model may use for a message, by clear words or by intent examples. */
+
 import { embedCatalogText } from "@/catalog/embed-text";
-import { findShownByName, type PastSearch } from "./search-reference";
-import { statedOptionNumber } from "./stated-values";
-
-export type ToolName =
-  | "searchProducts"
-  | "addToCart"
-  | "addPreviousProduct"
-  | "removeFromCart"
-  | "setCartQuantity"
-  | "clearCart";
-
-export const allTools: ToolName[] = [
-  "searchProducts",
-  "addToCart",
-  "addPreviousProduct",
-  "removeFromCart",
-  "setCartQuantity",
-  "clearCart",
-];
+import { toolsByWords } from "./corrections";
+import type { PastSearch } from "./search-reference";
+import { allTools, type ToolName } from "./types";
 
 type Intent = ToolName | "offTopic";
-
-const wantsToBuy = /\b(add|put|take|buy|want|get|order|have)\b/i;
-
-// The first matching rule wins. The values themselves are read in
-// stated-values.ts, so a message and its arguments agree.
-const wordRules: [
-  ToolName,
-  (message: string, searches: PastSearch[]) => boolean,
-][] = [
-  [
-    "clearCart",
-    (m) => /\b(empty|clear)\b.*\b(cart|basket|everything)\b/i.test(m),
-  ],
-  ["clearCart", (m) => /\b(remove|delete) (everything|all)\b/i.test(m)],
-  [
-    "setCartQuantity",
-    (m) =>
-      /\b(change|set|update|make)\b.*\b(quantity|amount|(cart )?item \d+|position \d+)\b/i.test(
-        m,
-      ),
-  ],
-  ["removeFromCart", (m) => /\b(remove|delete)\b|\btake\b.*\bout\b/i.test(m)],
-  [
-    "addToCart",
-    (m) => wantsToBuy.test(m) && statedOptionNumber(m) !== undefined,
-  ],
-  [
-    "addPreviousProduct",
-    (m, searches) =>
-      wantsToBuy.test(m) && findShownByName(searches, m) !== undefined,
-  ],
-  ["addToCart", (m) => /\b(add|put)\b/i.test(m)],
-  [
-    "searchProducts",
-    (m) =>
-      /\b(show me|looking for|look for|search|find|i need|i want|do you (have|sell))\b/i.test(
-        m,
-      ),
-  ],
-];
 
 const intentExamples: Record<Intent, string[]> = {
   searchProducts: [
@@ -113,15 +59,18 @@ export async function loadIntents() {
   intents = loaded;
 }
 
-/** The tools the model may use for a message; none if it is off topic. */
+/**
+ * The tools the model may use for a message; none if it is off topic. Clear
+ * words decide first (a correction), else the closest intent examples.
+ */
 export async function routeMessage(
   message: string,
   searches: PastSearch[] = [],
 ): Promise<ToolName[]> {
-  const rule = wordRules.find(([, matches]) => matches(message, searches));
-  if (rule) return [rule[0]];
+  const byWords = toolsByWords(message, searches);
+  if (byWords) return [byWords];
   const intent = await closestIntent(message);
-  if (!intent) return allTools;
+  if (!intent) return [...allTools];
   return intent === "offTopic" ? [] : [intent];
 }
 

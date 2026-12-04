@@ -1,22 +1,18 @@
 import { convertArrayToReadableStream, MockLanguageModelV4 } from "ai/test";
-import {
-  DirectChatTransport,
-  readUIMessageStream,
-  type ModelMessage,
-} from "ai";
+import { DirectChatTransport, readUIMessageStream } from "ai";
 import { beforeEach, expect, test, vi } from "vitest";
 import { createShoppingAgent, type ShopMessage } from "@/agent/agent";
-import { recentMessages } from "@/agent/history";
-import { toOptions } from "@/agent/product-options";
-import { replies } from "@/agent/replies";
-import { routeMessage } from "@/agent/router";
-import { findShownByName, shownFor } from "@/agent/search-reference";
 import {
+  findShownByName,
+  shownFor,
   statedSize,
   withQuotedGender,
   withStatedNumbers,
   withStatedPrices,
-} from "@/agent/stated-values";
+} from "@/agent/corrections";
+import { toOptions } from "@/agent/product-options";
+import { replies } from "@/agent/replies";
+import { routeMessage } from "@/agent/router";
 import type { CartLine, CatalogProduct } from "@/agent/types";
 import { embeddingProfile } from "@/catalog/embedding-profile";
 import { createTestTRPCOptions } from "../../support/trpc-client";
@@ -273,14 +269,8 @@ test("invalid tool calls are reported and the chat goes on", async () => {
   expect(cart.lines()).toEqual([]);
 });
 
-test("the model sees clicked products and the last two turns", async () => {
-  const { send, shop, prompt } = setup([
-    search,
-    "two",
-    "three",
-    "four",
-    "five",
-  ]);
+test("the model sees clicked products and only the current message", async () => {
+  const { send, shop, prompt } = setup([search, "two", "three"]);
   const [part] = await send("message one");
   const { output } = part as unknown as {
     output: { options: Parameters<typeof shop.addOption>[0][] };
@@ -290,10 +280,8 @@ test("the model sees clicked products and the last two turns", async () => {
   await send("message two");
   expect(prompt()).toContain("Cart:\\n1. Rain Jacket (M / Red)");
   await send("message three");
-  expect(prompt()).toContain("message one");
-  await send("message four");
-  expect(prompt()).not.toContain("message one");
-  expect(prompt()).toContain("message two");
+  expect(prompt()).toContain("message three");
+  expect(prompt()).not.toContain("message two");
 });
 
 test("a new conversation forgets the options but keeps the cart", async () => {
@@ -310,45 +298,6 @@ test("a new conversation forgets the options but keeps the cart", async () => {
     { output: { text: replies.searchFirst } },
   ]);
   expect(cart.lines()).toHaveLength(1);
-});
-
-test("recentMessages shows tool calls as text and drops their results", () => {
-  const messages: ModelMessage[] = [
-    { role: "user", content: "add 1" },
-    {
-      role: "assistant",
-      content: [
-        {
-          type: "tool-call",
-          toolCallId: "c",
-          toolName: "addToCart",
-          input: { number: 1 },
-        },
-      ],
-    },
-    {
-      role: "tool",
-      content: [
-        {
-          type: "tool-result",
-          toolCallId: "c",
-          toolName: "addToCart",
-          output: { type: "text", value: "Added" },
-        },
-      ],
-    },
-    { role: "user", content: "thanks" },
-  ];
-
-  expect(recentMessages(messages)).toEqual([
-    messages[0],
-    {
-      role: "assistant",
-      content:
-        '```tool_call\n{"name":"addToCart","arguments":{"number":1}}\n```',
-    },
-    messages[3],
-  ]);
 });
 
 test("options respect gender, price and stock", () => {
@@ -558,9 +507,10 @@ test("a gender counts only with words of the message that state it", () => {
   expect(
     withQuotedGender(search("male", "for men"), "I want a T-Shirt for Men"),
   ).toEqual({ query: "t-shirt", gender: "male" });
-  expect(
-    withQuotedGender(search("female"), "I want a summer outfit"),
-  ).toEqual({ query: "t-shirt", gender: undefined });
+  expect(withQuotedGender(search("female"), "I want a summer outfit")).toEqual({
+    query: "t-shirt",
+    gender: undefined,
+  });
   expect(
     withQuotedGender(search("female", "for women"), "I want a summer outfit"),
   ).toEqual({ query: "t-shirt", gender: undefined });

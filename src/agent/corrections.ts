@@ -1,0 +1,299 @@
+/**
+ * Every rule that corrects the model, in one place. They act twice a message:
+ * 1. Before the model call: clear words pick the tool (toolsByWords) and the
+ *    option list the prompt shows (correctShown).
+ * 2. After the model call, before the tool runs: what the message states
+ *    unambiguously replaces the model's arguments (correct*).
+ * With useCorrections = false the model's choice and arguments go through,
+ * and the model is not asked for genderWords, which only these rules use.
+ * normalizeSize is no correction: it spells sizes the way the catalog does.
+ */
+import { normalizeSize } from "./product-options";
+import {
+  findByModelName,
+  pastOptions,
+  singular,
+  type PastSearch,
+} from "./search-reference";
+import type { NumberArgs, ProductOption, SearchArgs, ToolName } from "./types";
+
+export const useCorrections = true;
+
+// ── Building blocks ──────────────────────────────────────────────────────────
+const words = (text: string) => text.split(" ");
+const numberWords = words("one two three four five six seven eight nine ten");
+const ordinals = words("first second third fourth fifth");
+const count = String.raw`(\d+|${numberWords.join("|")})`;
+const euro = String.raw`(?:€|euros?\b|eur\b)`;
+const decimal = String.raw`(\d+(?:[.,]\d{1,2})?)`;
+const amount = String.raw`(?:€\s*)?${decimal}(?:\s*${euro})?`;
+const optionWord = String.raw`(?:number|no\.?|nr\.?|item|option|position)`;
+const rx = (source: string, flags = "i") => new RegExp(source, flags);
+
+const toAmount = (text?: string) =>
+  text === undefined ? undefined : Number(text.replace(",", "."));
+const toCount = (text: string) => {
+  const word = numberWords.indexOf(text.toLowerCase());
+  return word === -1 ? Number(text) : word + 1;
+};
+const toOrdinal = (text: string) => ordinals.indexOf(text.toLowerCase()) + 1;
+const positive = (value?: number) =>
+  value !== undefined && value > 0 ? value : undefined;
+
+/** The only value the patterns find; undefined if there is none or several. */
+function only<T>(message: string, patterns: RegExp[], parse: (s: string) => T) {
+  const found = new Set(
+    patterns.flatMap((pattern) =>
+      [...message.matchAll(pattern)].map((match) => parse(match[1] ?? "")),
+    ),
+  );
+  return found.size === 1 ? [...found][0] : undefined;
+}
+
+// ── Prices ───────────────────────────────────────────────────────────────────
+const lowerThan =
+  "(?:under|below|less than|cheaper than|at most|up to|max(?:imum)?)";
+const higherThan = "(?:over|above|more than|at least|min(?:imum)?)";
+const between = rx(String.raw`\bbetween\s+${amount}\s+and\s+${amount}`);
+const below = rx(String.raw`\b${lowerThan}\s+${amount}`);
+const above = rx(String.raw`\b${higherThan}\s+${amount}`);
+// An amount that is a price only because of its currency: "100€", "€ 80".
+const bare = rx(String.raw`(?:€\s*${decimal}|${decimal}\s*${euro})`);
+
+function statedPrices(message: string) {
+  const range = between.exec(message);
+  if (range) return { min: toAmount(range[1]), max: toAmount(range[2]) };
+  const min = toAmount(above.exec(message)?.[1]);
+  const max = toAmount(below.exec(message)?.[1]);
+  if (min !== undefined || max !== undefined) return { min, max };
+  // A price without a word for its direction is a budget: "jacket and 100€".
+  const budget = bare.exec(message);
+  return { min: undefined, max: toAmount(budget?.[1] ?? budget?.[2]) };
+}
+
+export function withStatedPrices<T extends SearchArgs>(
+  input: T,
+  message: string,
+): T {
+  const { min, max } = statedPrices(message);
+  // Small models invent prices, so only a price the message states counts.
+  if (min === undefined && max === undefined)
+    return { ...input, minPriceEur: undefined, maxPriceEur: undefined };
+  const query = [between, below, above, bare]
+    .reduce((text, pattern) => text.replace(pattern, " "), input.query)
+    .replace(/\s+/g, " ")
+    .trim();
+  const prices = { minPriceEur: min, maxPriceEur: max };
+  return { ...input, ...prices, query: query || input.query };
+}
+
+// ── Option numbers and quantities ────────────────────────────────────────────
+const optionNumber = rx(String.raw`\b${optionWord}\s*${count}\b`, "gi");
+// "the second one", "the first option", or an ordinal at the end.
+const ordinalEnd = String.raw`(?=\s+(?:one|option|item|product|result)\b|\s*[.!?]?\s*$)`;
+const ordinal = rx(String.raw`\b(${ordinals.join("|")})\b${ordinalEnd}`, "gi");
+// "3 of number 1", "two pieces", "2x"; not the "2" of "number 2 of".
+const notAnOption = String.raw`(?<!\b${optionWord}\s*)`;
+const pieces = String.raw`\s*(?:x\b|times\b|pieces\b|pcs\b|of\b)`;
+// "I want two JKU T-Shirts", but not "I want 30 euro".
+const buyWord = "(?:want|take|buy|add|get|need|order|have)";
+const quantities = [
+  rx(String.raw`${notAnOption}\b${count}${pieces}`, "gi"),
+  rx(String.raw`\b${buyWord}\s+${count}\b(?!\s*${euro})`, "gi"),
+];
+const quantityTo = rx(String.raw`\bto ${count}\b`, "gi");
+
+/** The option the message picks: "number 2", "number two", "the second one". */
+export const statedOptionNumber = (message: string) =>
+  positive(only(message, [optionNumber], toCount)) ??
+  positive(only(message, [ordinal], toOrdinal));
+
+/** How many the message asks for: "3 of", "two pieces", "I want two …". */
+export const statedQuantity = (message: string) =>
+  positive(only(message, quantities, toCount)) ??
+  positive(only(message, [quantityTo], toCount));
+
+export function withStatedNumbers<T extends NumberArgs>(
+  input: T,
+  message: string,
+): T {
+  const number = statedOptionNumber(message);
+  const quantity = statedQuantity(message);
+  return {
+    ...input,
+    ...(number === undefined ? {} : { number }),
+    ...(quantity === undefined ? {} : { quantity }),
+  };
+}
+
+// ── Sizes ────────────────────────────────────────────────────────────────────
+const letterSize = "(?:xxs|xs|s|m|l|xl|xxl|xxxl)";
+const sizeName = "(?:extra small|extra large|small|medium|large)";
+const shoeSize = String.raw`\d{2}(?:[.,]5)?`;
+const sizePatterns = [
+  rx(String.raw`\bsize\s*:?\s*(${letterSize}|${sizeName}|${shoeSize})\b`, "gi"),
+  rx(String.raw`\b(${letterSize}|${sizeName}|\d{2})\s+size\b`, "gi"),
+  rx(String.raw`\bin\s+(${sizeName})\b`, "gi"),
+  rx(String.raw`\beu\s*(${shoeSize})\b`, "gi"),
+  // Upper case only, so "a" or "I" are no sizes.
+  /\b(XXS|XS|S|M|L|XL|XXL|XXXL)\b/g,
+];
+
+/** The size the message asks for, if exactly one. */
+export const statedSize = (message: string) =>
+  only(message, sizePatterns, normalizeSize);
+
+export function withStatedSize<T extends SearchArgs>(
+  input: T,
+  message: string,
+): T {
+  const stated = statedSize(message);
+  if (stated) return { ...input, size: stated };
+  // The model may only keep a size that the message names.
+  const { size } = input;
+  const escaped = size?.replace(/\W/g, "\\$&");
+  const named = size != null && rx(String.raw`\b${escaped}\b`).test(message);
+  return { ...input, size: named ? normalizeSize(size) : undefined };
+}
+
+// ── Gender ───────────────────────────────────────────────────────────────────
+/**
+ * Keeps the gender of the model only if it quotes words of the message that
+ * state it, so an invented gender ("summer outfit" → female) is dropped.
+ */
+export function withQuotedGender<T extends SearchArgs>(
+  input: T,
+  message: string,
+): Omit<T, "genderWords"> {
+  const { genderWords, ...rest } = input;
+  const quote = genderWords?.trim().toLowerCase();
+  const quoted = !!quote && message.toLowerCase().includes(quote);
+  return { ...rest, gender: quoted ? rest.gender : undefined };
+}
+
+// ── Earlier searches ─────────────────────────────────────────────────────────
+type Shown = { shown: ProductOption[]; searches: PastSearch[] };
+
+/** "rainjackets" and "rain jackets" both name the search "rain jacket". */
+function mentions(message: string, query: string) {
+  const wanted = singular(query);
+  const parts = message.toLowerCase().split(/[^a-z0-9]+/);
+  for (let start = 0; start < parts.length; start++) {
+    let joined = "";
+    for (const part of parts.slice(start)) {
+      joined += part;
+      if (singular(joined) === wanted) return true;
+      if (joined.length > wanted.length) break;
+    }
+  }
+  return false;
+}
+
+const lastWord = (query: string) => query.trim().split(/\s+/).at(-1) ?? query;
+// prettier-ignore
+const previousSearch = /\b(previous|last|earlier|other|older|before)\b.*\b(search|results?|list|options?)\b|\b(search|results?|list) before\b/i;
+const firstSearch = /\bfirst (search|results?|list)\b/i;
+
+/** The search the message points at without naming it: "the previous search". */
+function pointedSearch({ shown, searches }: Shown, message: string) {
+  if (firstSearch.test(message)) return searches[0];
+  if (!previousSearch.test(message)) return undefined;
+  // The list on screen is the latest search unless that one found nothing.
+  return searches.at(searches.at(-1)?.options === shown ? -2 : -1);
+}
+
+/**
+ * The list an option number refers to: the search the message points at
+ * ("number 3 of the rain jackets", "of the previous search"), otherwise the
+ * list shown last.
+ */
+export function shownFor(session: Shown, message: string): ProductOption[] {
+  const latestFirst = [...session.searches].reverse();
+  const named =
+    pointedSearch(session, message) ??
+    latestFirst.find(({ query }) => mentions(message, query)) ??
+    // "the jackets" may stand for "rain jacket".
+    latestFirst.find(({ query }) => mentions(message, lastWord(query)));
+  return named?.options ?? session.shown;
+}
+
+/** The longest product name that the text contains; the latest on a tie. */
+function longestNamed(options: ProductOption[], text: string) {
+  const wanted = singular(text);
+  const named = options.filter(({ name }) => wanted.includes(singular(name)));
+  return named.sort((a, b) => b.name.length - a.name.length)[0];
+}
+
+/**
+ * The earlier option whose product the message names: "two JKU T-Shirt
+ * Classic" picks "JKU T-Shirt Classic", not "JKU T-Shirt Classic Black".
+ * The name the model sent is only a fallback, and part of a name is enough.
+ */
+export function findShownByName(
+  searches: PastSearch[],
+  message: string,
+  modelName?: string,
+) {
+  const options = pastOptions(searches);
+  const part = singular(modelName ?? "");
+  const hasPart = ({ name }: ProductOption) =>
+    part.length >= 4 && singular(name).includes(part);
+  const byModel = longestNamed(options, modelName ?? "");
+  return longestNamed(options, message) ?? byModel ?? options.find(hasPart);
+}
+
+// ── Tool choice by clear words ───────────────────────────────────────────────
+const wantsToBuy = /\b(add|put|take|buy|want|get|order|have)\b/i;
+const has = (pattern: RegExp) => (message: string) => pattern.test(message);
+
+/**
+ * The first matching rule wins, so the order matters: the cart rules come
+ * before the buying words ("take … out" is no purchase), an option number or
+ * a named product before the bare "add", and searching last.
+ */
+// prettier-ignore
+const wordRules: [ToolName, (m: string, s: PastSearch[]) => boolean][] = [
+  ["clearCart", has(/\b(empty|clear)\b.*\b(cart|basket|everything)\b|\b(remove|delete) (everything|all)\b/i)],
+  ["setCartQuantity", has(/\b(change|set|update|make)\b.*\b(quantity|amount|(cart )?item \d+|position \d+)\b/i)],
+  ["removeFromCart", has(/\b(remove|delete)\b|\btake\b.*\bout\b/i)],
+  ["addToCart", (m) => wantsToBuy.test(m) && statedOptionNumber(m) !== undefined],
+  ["addPreviousProduct", (m, s) => wantsToBuy.test(m) && findShownByName(s, m) !== undefined],
+  ["addToCart", has(/\b(add|put)\b/i)],
+  ["searchProducts", has(/\b(show me|looking for|look for|search|find|i need|i want|do you (have|sell))\b/i)],
+];
+
+// ── What the agent and the tools call ────────────────────────────────────────
+/** The one tool that clear words in the message ask for, if any. */
+export const toolsByWords = (message: string, searches: PastSearch[] = []) =>
+  useCorrections
+    ? wordRules.find(([, matches]) => matches(message, searches))?.[0]
+    : undefined;
+
+export const correctShown = (session: Shown, message: string) =>
+  useCorrections ? shownFor(session, message) : session.shown;
+
+export function correctSearch<T extends SearchArgs>(
+  input: T,
+  message: string,
+): Omit<T, "genderWords"> {
+  // Without corrections the schema has no genderWords (see tools.ts).
+  if (!useCorrections) return input;
+  const priced = withStatedPrices(input, message);
+  return withStatedSize(withQuotedGender(priced, message), message);
+}
+
+export const correctNumbers = <T extends NumberArgs>(input: T, m: string) =>
+  useCorrections ? withStatedNumbers(input, m) : input;
+
+export const correctQuantity = (m: string, quantity?: number | null) =>
+  (useCorrections ? statedQuantity(m) : undefined) ?? quantity;
+
+export function correctPreviousProduct(
+  searches: PastSearch[],
+  message: string,
+  modelName: string,
+) {
+  return useCorrections
+    ? findShownByName(searches, message, modelName)
+    : findByModelName(searches, modelName);
+}

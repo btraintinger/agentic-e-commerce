@@ -1,3 +1,5 @@
+/** Searches the catalog for the agent, semantically when the embedding model works. */
+
 import type { QueryClient } from "@tanstack/react-query";
 import type { TRPCOptionsProxy } from "@trpc/tanstack-react-query";
 import { embedCatalogText } from "@/catalog/embed-text";

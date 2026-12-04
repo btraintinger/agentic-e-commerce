@@ -1,19 +1,21 @@
+/** The shop tools the model can call, and the session state they share. */
+
 import type { QueryClient } from "@tanstack/react-query";
 import type { TRPCOptionsProxy } from "@trpc/tanstack-react-query";
-import { tool } from "ai";
+import { tool, type ModelMessage } from "ai";
 import { z } from "zod";
 import type { AppRouter } from "@/server/api/root";
+import {
+  correctNumbers,
+  correctPreviousProduct,
+  correctQuantity,
+  correctSearch,
+  correctShown,
+  useCorrections,
+} from "./corrections";
 import { searchProducts } from "./product-search";
 import { replies } from "./replies";
-import { lastUserText } from "./history";
-import { findShownByName, shownFor, type PastSearch } from "./search-reference";
-import {
-  statedQuantity,
-  withQuotedGender,
-  withStatedNumbers,
-  withStatedPrices,
-  withStatedSize,
-} from "./stated-values";
+import type { PastSearch } from "./search-reference";
 import type { CartControls, CartLine, ProductOption, ToolReply } from "./types";
 
 export interface ShopSession {
@@ -26,10 +28,47 @@ export interface ShopSession {
   searches: PastSearch[];
 }
 
+/** The latest user message; the model sees only this one. */
+export const lastUserMessage = (messages: ModelMessage[]) =>
+  messages.filter(({ role }) => role === "user").slice(-1);
+
+export function lastUserText(messages: ModelMessage[]): string {
+  const content = lastUserMessage(messages)[0]?.content;
+  if (typeof content === "string") return content;
+  return (content ?? [])
+    .map((part) => (part.type === "text" ? part.text : ""))
+    .join(" ");
+}
+
 const position = z.int().min(1);
 const quantity = z.int().min(1);
 // Small models send null for a missing value.
 const price = z.number().min(0).nullish();
+const plainSearchInput = z.object({
+  query: z
+    .string()
+    .trim()
+    .min(1)
+    .describe("product name only, without price or gender"),
+  minPriceEur: price,
+  maxPriceEur: price,
+  gender: z
+    .enum(["male", "female", "unisex"])
+    .nullish()
+    .describe("only if the user says it"),
+  size: z.string().trim().min(1).nullish().describe("e.g. M or 43"),
+});
+// Only the corrections use genderWords, to check the gender against the message.
+const searchInput = useCorrections
+  ? plainSearchInput.extend({
+      genderWords: z
+        .string()
+        .nullish()
+        .describe(
+          'the user\'s exact words that state the gender, e.g. "for men"',
+        ),
+    })
+  : plainSearchInput;
 
 export function addOption(
   cart: CartControls,
@@ -65,30 +104,9 @@ export function createShopTools(session: ShopSession) {
   return {
     searchProducts: tool({
       description: "Find products in the shop.",
-      inputSchema: z.object({
-        query: z
-          .string()
-          .trim()
-          .min(1)
-          .describe("product name only, without price or gender"),
-        minPriceEur: price,
-        maxPriceEur: price,
-        gender: z
-          .enum(["male", "female", "unisex"])
-          .nullish()
-          .describe("only if the user says it"),
-        genderWords: z
-          .string()
-          .nullish()
-          .describe('the user\'s exact words that state the gender, e.g. "for men"'),
-        size: z.string().trim().min(1).nullish().describe("e.g. M or 43"),
-      }),
+      inputSchema: searchInput,
       execute: async (modelInput, { messages }): Promise<ToolReply> => {
-        const message = lastUserText(messages);
-        const input = withStatedSize(
-          withQuotedGender(withStatedPrices(modelInput, message), message),
-          message,
-        );
+        const input = correctSearch(modelInput, lastUserText(messages));
         const { query, ...filters } = input;
         const options = await searchProducts(
           session.trpc,
@@ -111,8 +129,9 @@ export function createShopTools(session: ShopSession) {
         quantity: quantity.nullish(),
       }),
       execute: (modelInput, { messages }): ToolReply => {
-        const input = withStatedNumbers(modelInput, lastUserText(messages));
-        const shown = shownFor(session, lastUserText(messages));
+        const message = lastUserText(messages);
+        const input = correctNumbers(modelInput, message);
+        const shown = correctShown(session, message);
         if (shown.length === 0) return { text: replies.searchFirst, input };
         const option = shown[input.number - 1];
         return {
@@ -134,9 +153,13 @@ export function createShopTools(session: ShopSession) {
         const message = lastUserText(messages);
         const input = {
           ...modelInput,
-          quantity: statedQuantity(message) ?? modelInput.quantity,
+          quantity: correctQuantity(message, modelInput.quantity),
         };
-        const option = findShownByName(session.searches, message, input.name);
+        const option = correctPreviousProduct(
+          session.searches,
+          message,
+          input.name,
+        );
         return {
           text: option
             ? addOption(cart, option, input.quantity ?? 1)
@@ -152,10 +175,7 @@ export function createShopTools(session: ShopSession) {
         number: position.describe("position in the cart"),
       }),
       execute: (modelInput, { messages }) => {
-        const { number } = withStatedNumbers(
-          modelInput,
-          lastUserText(messages),
-        );
+        const { number } = correctNumbers(modelInput, lastUserText(messages));
         return withCartLine(cart, { number }, (line) => {
           cart.remove(line.offerId);
           return replies.removed(line);
@@ -170,7 +190,7 @@ export function createShopTools(session: ShopSession) {
         quantity,
       }),
       execute: (modelInput, { messages }) => {
-        const input = withStatedNumbers(modelInput, lastUserText(messages));
+        const input = correctNumbers(modelInput, lastUserText(messages));
         return withCartLine(cart, input, (line) => {
           cart.setQuantity(line.offerId, input.quantity);
           return replies.quantitySet(line, input.quantity);

@@ -14,9 +14,20 @@ import type {
   ProductOption,
   SearchFilters,
 } from "@/agent/types";
-import { normalizeSize } from "@/agent/stated-values";
 
 const maxOptions = 5;
+
+const sizeNames: Record<string, string> = {
+  "extra small": "XS",
+  small: "S",
+  medium: "M",
+  large: "L",
+  "extra large": "XL",
+};
+
+/** "Small", "s", "43" → "S", "S", "43"; the way the catalog names sizes. */
+export const normalizeSize = (size: string) =>
+  sizeNames[size.toLowerCase()] ?? size.toUpperCase().replace(",", ".");
 
 /** Converts euros to cents; a missing limit stays undefined. */
 export const toCents = (eur: number | null | undefined) =>

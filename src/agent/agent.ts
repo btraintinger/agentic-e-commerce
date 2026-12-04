@@ -1,3 +1,5 @@
+/** Builds the shopping agent: prompt, examples and one routed tool call per message. */
+
 import type { QueryClient } from "@tanstack/react-query";
 import type { TRPCOptionsProxy } from "@trpc/tanstack-react-query";
 import {
@@ -5,18 +7,39 @@ import {
   ToolLoopAgent,
   type InferAgentUIMessage,
   type LanguageModel,
+  type ModelMessage,
 } from "ai";
 import type { AppRouter } from "@/server/api/root";
-import { formatToolCall, lastUserText, recentMessages } from "./history";
-import { allTools, routeMessage, type ToolName } from "./router";
-import { shownFor } from "./search-reference";
-import { addOption, createShopTools, type ShopSession } from "./tools";
-import type { CartControls, ProductOption } from "./types";
+import { correctShown, useCorrections } from "./corrections";
+import { routeMessage } from "./router";
+import {
+  addOption,
+  createShopTools,
+  lastUserMessage,
+  lastUserText,
+  type ShopSession,
+} from "./tools";
+import {
+  allTools,
+  type CartControls,
+  type ProductOption,
+  type ToolName,
+} from "./types";
 
-const example = (message: string, name: ToolName, args: object) =>
-  `User: ${message}\n${formatToolCall(name, args)}`;
+/** A tool call the way @browser-ai/web-llm asks the model to write it. */
+const formatToolCall = (name: string, args: unknown) =>
+  `\`\`\`tool_call\n${JSON.stringify({ name, arguments: args })}\n\`\`\``;
 
-const guides: Record<ToolName, { rule: string; examples: string[] }> = {
+// The examples reach the model as earlier turns, so it copies the call format.
+const example = (message: string, name: ToolName, args: object) => [
+  { role: "user" as const, content: message },
+  { role: "assistant" as const, content: formatToolCall(name, args) },
+];
+
+/** false: the model always gets every tool and picks one itself (for testing). */
+const useRouter = true;
+
+const guides: Record<ToolName, { rule: string; examples: ModelMessage[][] }> = {
   searchProducts: {
     rule: "The user wants or looks for a product",
     examples: [
@@ -27,7 +50,7 @@ const guides: Record<ToolName, { rule: string; examples: string[] }> = {
       example("I need trousers for women", "searchProducts", {
         query: "trousers",
         gender: "female",
-        genderWords: "for women",
+        ...(useCorrections ? { genderWords: "for women" } : {}),
       }),
       example("T-shirt in size M", "searchProducts", {
         query: "t-shirt",
@@ -66,12 +89,12 @@ const guides: Record<ToolName, { rule: string; examples: string[] }> = {
   },
   clearCart: {
     rule: "The user wants an empty cart",
-    examples: [example("Clear the cart", "clearCart", {})],
+    examples: [
+      example("Clear the cart", "clearCart", {}),
+      example("Remove everything from my basket", "clearCart", {}),
+    ],
   },
 };
-
-/** false: the model always gets every tool and picks one itself (for testing). */
-const useRouter = true;
 
 const offTopic = "I can only help with shopping here.";
 
@@ -86,25 +109,33 @@ const list = (items: { name: string; variantName: string }[]) =>
         .join("\n");
 
 // Short prompts are fast, so the model only reads about the tools it may use.
-// The provider drops earlier tool calls from the history, and clicks never
-// reach the model, so the current state is part of the instructions.
+// The model sees only the examples and the current message: earlier products
+// are reached through the searches of the session, and the current state (shown options,
+// cart) is part of the instructions.
 function instructionsFor(
   tools: ToolName[],
   shown: ProductOption[],
   cart: CartControls,
 ) {
+  // No tool: the router found the message off topic.
   if (tools.length === 0)
     return `You are the assistant of an English web shop. The message is not about shopping. Reply only: ${offTopic}`;
-  return [
+
+  const rules = tools.map((name) => `- ${guides[name].rule}: ${name}.`);
+  const parts = [
     `You are the assistant of an English web shop. Use a tool for every shopping request:
-${tools.map((name) => `- ${guides[name].rule}: ${name}.`).join("\n")}
+${rules.join("\n")}
 Only fill in values the user said. For anything else, reply: ${offTopic}`,
-    `Examples:\n${tools.flatMap((name) => guides[name].examples).join("\n")}`,
-    ...(tools.includes("addToCart") ? [`Shown options:\n${list(shown)}`] : []),
-    ...(tools.includes("removeFromCart") || tools.includes("setCartQuantity")
-      ? [`Cart:\n${list(cart.lines())}`]
-      : []),
-  ].join("\n\n");
+  ];
+
+  // Option numbers refer to the shown list.
+  if (tools.includes("addToCart")) parts.push(`Shown options:\n${list(shown)}`);
+
+  // Cart positions refer to the cart.
+  if (tools.includes("removeFromCart") || tools.includes("setCartQuantity"))
+    parts.push(`Cart:\n${list(cart.lines())}`);
+
+  return parts.join("\n\n");
 }
 
 export function createShoppingAgent(
@@ -127,13 +158,24 @@ export function createShoppingAgent(
     stopWhen: isStepCount(1),
     prepareStep: async ({ messages }) => {
       const message = lastUserText(messages);
-      const tools = useRouter
-        ? await routeMessage(message, session.searches)
-        : allTools;
+
+      // 1. Which tools the model may use for this message.
+      let tools: ToolName[];
+      if (useRouter) tools = await routeMessage(message, session.searches);
+      else tools = [...allTools];
+
+      // 2. What the model reads: the examples of these tools, then the message.
+      const examples: ModelMessage[] = [];
+      for (const name of tools) examples.push(...guides[name].examples.flat());
+      const prompt = [...examples, ...lastUserMessage(messages)];
+
+      // 3. The list that option numbers refer to.
+      const shown = correctShown(session, message);
+
       return {
-        messages: recentMessages(messages),
+        messages: prompt,
         activeTools: tools,
-        instructions: instructionsFor(tools, shownFor(session, message), cart),
+        instructions: instructionsFor(tools, shown, cart),
       };
     },
     // Thinking would use up the output tokens before the tool call starts.
