@@ -83,7 +83,29 @@ function buildFilter(
     id === undefined ? undefined : eq(product.id, id),
     category === undefined ? undefined : eq(product.categoryId, category),
     q && !semantic ? matchesText(product, q) : undefined,
+    semantic?.maxGap === undefined
+      ? undefined
+      : closeEnough(product, semantic, semantic.maxGap, q),
     hasOfferInPriceRange(db, product, minPrice, maxPrice),
+  );
+}
+
+// The distances of one query lie close together, so the limit is relative to
+// the nearest product of the whole catalog, whatever the other filters keep.
+function closeEnough(
+  product: ProductColumns,
+  query: SemanticQuery,
+  maxGap: number,
+  q?: string,
+) {
+  const nearest = sql`(
+    select min(${cosineDistance(productEmbeddings.embedding, query.embedding)})
+    from ${productEmbeddings}
+    where ${productEmbeddings.profile} = ${query.profile}
+  )`;
+  return or(
+    q ? matchesText(product, q) : undefined,
+    sql`${distanceTo(product, query)} <= ${nearest} + ${maxGap}`,
   );
 }
 
