@@ -1,0 +1,39 @@
+name: Mirror
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["**"]
+  workflow_dispatch:
+
+concurrency:
+  group: mirror
+  cancel-in-progress: false
+
+jobs:
+  sourcery:
+    name: Mirror to Sourcery
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      MIRROR_URL: https://sourcery.im.jku.at/lehre/it-project-2026/topic-2-ebcont-agentic-e-commerce.git
+      MIRROR_TOKEN: ${{ secrets.SOURCERY_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Push all branches and tags
+        run: |
+          if [ -z "$MIRROR_TOKEN" ]; then
+            echo "::error::The SOURCERY_TOKEN secret is not set."
+            exit 1
+          fi
+          auth="$(printf 'oauth2:%s' "$MIRROR_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          git checkout --detach
+          git fetch --no-tags origin '+refs/heads/*:refs/heads/*'
+          git -c "http.extraheader=Authorization: Basic $auth" push \
+            --prune --force "$MIRROR_URL" \
+            '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
