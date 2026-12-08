@@ -450,7 +450,7 @@ test("a product of earlier results can be added by name", async () => {
     [
       { tool: "searchProducts", input: { query: "t-shirt" } },
       { tool: "searchProducts", input: { query: "rain jacket" } },
-      { tool: "addPreviousProduct", input: { name: "JKU T-Shirt" } },
+      { tool: "addToCart", input: { name: "JKU T-Shirt" } },
     ],
     [classicBlack, classic],
   );
@@ -489,13 +489,55 @@ test("words select the tools of the transcript", async () => {
       "I want two JKU T-Shirt Classic added to the cart",
       searches,
     ),
-  ).toEqual(["addPreviousProduct"]);
+  ).toEqual(["addToCart"]);
   expect(
     await routeMessage(
       "I want a T-Shirt Medium Size for women under 80€",
       searches,
     ),
   ).toEqual(["searchProducts"]);
+  // A buying word alone is no purchase.
+  expect(await routeMessage("I want a hoodie", searches)).toEqual([
+    "searchProducts",
+  ]);
+  expect(await routeMessage("I need trousers", searches)).toEqual([
+    "searchProducts",
+  ]);
+});
+
+test("a quantity the model writes into the number picks no option", async () => {
+  const { send, cart } = setup(
+    [
+      { tool: "searchProducts", input: { query: "t-shirt" } },
+      { tool: "addToCart", input: { number: 2, name: "JKU T-Shirt Classic" } },
+    ],
+    [classicBlack, classic],
+  );
+  await send("show me t-shirts");
+  await send("Add two JKU T-Shirt Classic");
+  expect(cart.lines()).toMatchObject([
+    { name: "JKU T-Shirt Classic", quantity: 2 },
+  ]);
+});
+
+test("without a number or a name the user is asked which option", async () => {
+  const { send, cart } = setup([
+    { tool: "addToCart", input: {} },
+    search,
+    { tool: "addToCart", input: {} },
+    { tool: "addToCart", input: { name: "hoodie" } },
+  ]);
+  expect(await send("add it")).toMatchObject([
+    { output: { text: replies.searchFirst } },
+  ]);
+  await send("rain jacket");
+  expect(await send("add it")).toMatchObject([
+    { output: { text: replies.noSuchOption(1) } },
+  ]);
+  expect(await send("add a hoodie")).toMatchObject([
+    { output: { text: replies.notShownBefore } },
+  ]);
+  expect(cart.lines()).toEqual([]);
 });
 
 test("a gender counts only with words of the message that state it", () => {

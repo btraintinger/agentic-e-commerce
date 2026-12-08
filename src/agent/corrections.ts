@@ -248,16 +248,16 @@ const has = (pattern: RegExp) => (message: string) => pattern.test(message);
 
 /**
  * The first matching rule wins, so the order matters: the cart rules come
- * before the buying words ("take … out" is no purchase), an option number or
- * a named product before the bare "add", and searching last.
+ * before the buying words ("take … out" is no purchase), a buying word with
+ * an option number or a known product before the bare "add", and searching
+ * last. A buying word alone is no purchase: "I want a jacket" is a search.
  */
 // prettier-ignore
 const wordRules: [ToolName, (m: string, s: PastSearch[]) => boolean][] = [
   ["clearCart", has(/\b(empty|clear)\b.*\b(cart|basket|everything)\b|\b(remove|delete) (everything|all)\b/i)],
   ["setCartQuantity", has(/\b(change|set|update|make)\b.*\b(quantity|amount|(cart )?item \d+|position \d+)\b/i)],
   ["removeFromCart", has(/\b(remove|delete)\b|\btake\b.*\bout\b/i)],
-  ["addToCart", (m) => wantsToBuy.test(m) && statedOptionNumber(m) !== undefined],
-  ["addPreviousProduct", (m, s) => wantsToBuy.test(m) && findShownByName(s, m) !== undefined],
+  ["addToCart", (m, s) => wantsToBuy.test(m) && (statedOptionNumber(m) !== undefined || findShownByName(s, m) !== undefined)],
   ["addToCart", has(/\b(add|put)\b/i)],
   ["searchProducts", has(/\b(show me|looking for|look for|search|find|i need|i want|do you (have|sell))\b/i)],
 ];
@@ -285,8 +285,31 @@ export function correctSearch<T extends SearchArgs>(
 export const correctNumbers = <T extends NumberArgs>(input: T, m: string) =>
   useCorrections ? withStatedNumbers(input, m) : input;
 
-export const correctQuantity = (m: string, quantity?: number | null) =>
-  (useCorrections ? statedQuantity(m) : undefined) ?? quantity;
+type AddArgs = {
+  number?: number | null;
+  name?: string | null;
+  quantity?: number | null;
+};
+
+/**
+ * The message decides the option number, the product and the quantity. The
+ * model may put the quantity into number ("Add two JKU Hoodie"), so its
+ * number counts only if the message names no earlier product.
+ */
+export function correctAddToCart<T extends AddArgs>(
+  input: T,
+  message: string,
+  searches: PastSearch[],
+): T {
+  if (!useCorrections) return input;
+  const named = findShownByName(searches, message);
+  return {
+    ...input,
+    number: statedOptionNumber(message) ?? (named ? undefined : input.number),
+    name: named?.name ?? input.name,
+    quantity: statedQuantity(message) ?? input.quantity,
+  };
+}
 
 export function correctPreviousProduct(
   searches: PastSearch[],
