@@ -25,6 +25,9 @@ CodeGraph when the index is absent.
 | Path                                         | What lives there                                |
 | -------------------------------------------- | ----------------------------------------------- |
 | [`src/app/`](src/app/)                       | Next.js routes, including the tRPC HTTP handler |
+| [`src/agent/`](src/agent/)                   | Shopping agent: router, corrections, and tools  |
+| [`src/catalog/`](src/catalog/)               | Text embeddings for semantic search             |
+| [`src/components/`](src/components/)         | Chat and cart UI                                |
 | [`src/server/api/`](src/server/api/)         | tRPC router and procedures                      |
 | [`src/server/catalog/`](src/server/catalog/) | Catalog queries                                 |
 | [`src/server/cart/`](src/server/cart/)       | Cart calculations                               |

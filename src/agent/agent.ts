@@ -9,6 +9,7 @@
  *             (correct* in corrections.ts)
  * 5. run      execute: the search or cart action (tools.ts)
  * 6. reply    the tool's text is the answer; there is no second model call
+ * See doc/agent.md for why the agent works this way.
  */
 
 import type { QueryClient } from "@tanstack/react-query";
