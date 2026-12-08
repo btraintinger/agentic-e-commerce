@@ -1,17 +1,22 @@
-import { Cart } from "@/components/cart";
-import { CartProvider } from "@/components/cart-provider";
-import { Chat } from "@/components/chat";
+import Image from "next/image";
+import { ChatActionsSlot } from "@/components/chat/actions-slot";
+import { ChatClient } from "@/components/chat/chat-client";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export default function HomePage() {
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-4 p-4">
-      <h1 className="text-xl font-semibold">JKU Webshop</h1>
-      <CartProvider>
-        <div className="grid gap-4 md:grid-cols-[1fr_320px]">
-          <Chat />
-          <Cart />
+    <main className="mx-auto flex h-dvh w-full max-w-3xl flex-col gap-4 p-4">
+      <header className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Image src="/icon.svg" alt="" width={28} height={28} />
+          <h1 className="text-lg font-semibold">JKU Webshop</h1>
         </div>
-      </CartProvider>
+        <div className="flex items-center gap-2">
+          <ChatActionsSlot />
+          <ThemeToggle />
+        </div>
+      </header>
+      <ChatClient />
     </main>
   );
 }

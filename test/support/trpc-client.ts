@@ -1,9 +1,7 @@
 import { createTRPCClient, httpBatchLink, httpLink } from "@trpc/client";
-import { createTRPCOptionsProxy } from "@trpc/tanstack-react-query";
 import superjson from "superjson";
 import { GET, POST } from "@/app/api/trpc/[trpc]/route";
 import type { AppRouter } from "@/server/api/root";
-import { createQueryClient } from "@/trpc/query-client";
 
 export function client(
   headers?: Record<string, string>,
@@ -25,11 +23,4 @@ export function client(
       }),
     ],
   });
-}
-
-export function createTestTRPCOptions() {
-  const api = client();
-  const queryClient = createQueryClient();
-  const trpc = createTRPCOptionsProxy<AppRouter>({ client: api, queryClient });
-  return { trpc, queryClient };
 }
