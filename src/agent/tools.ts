@@ -8,9 +8,9 @@ import type { AppRouter } from "@/server/api/root";
 import {
   correctAddToCart,
   correctNumbers,
-  correctPreviousProduct,
   correctSearch,
   correctShown,
+  pointsAtOption,
   useCorrections,
 } from "./corrections";
 import { searchProducts } from "./product-search";
@@ -94,11 +94,6 @@ function withCartLine(
   };
 }
 
-const toModelText = (output: ToolReply) => ({
-  type: "text" as const,
-  value: output.text,
-});
-
 export function createShopTools(session: ShopSession) {
   const { cart } = session;
   return {
@@ -120,7 +115,6 @@ export function createShopTools(session: ShopSession) {
           ? { text: replies.noResults(query), input }
           : { text: replies.found(options.length, query), input, options };
       },
-      toModelOutput: ({ output }) => toModelText(output),
     }),
     // One tool for a shown option and a product of an earlier search: the
     // user does not care in which list the product was.
@@ -133,7 +127,11 @@ export function createShopTools(session: ShopSession) {
       }),
       execute: (modelInput, { messages }): ToolReply => {
         const message = lastUserText(messages);
-        const input = correctAddToCart(modelInput, message, session.searches);
+        const { input, product } = correctAddToCart(
+          modelInput,
+          message,
+          session.searches,
+        );
         const shown = correctShown(session, message);
         const add = (option: ProductOption) =>
           addOption(cart, option, input.quantity ?? 1);
@@ -148,15 +146,12 @@ export function createShopTools(session: ShopSession) {
           };
         }
         // A name picks the latest matching product of all searches.
-        if (input.name) {
-          const option = correctPreviousProduct(
-            session.searches,
-            message,
-            input.name,
-          );
-          return { text: option ? add(option) : replies.notShownBefore, input };
-        }
-        // Neither: ask which option is meant.
+        if (product) return { text: add(product), input };
+        if (input.name) return { text: replies.notShownBefore, input };
+        // Neither: "add it" means a single shown option; else ask which.
+        const [single] = shown;
+        if (shown.length === 1 && single && pointsAtOption(message))
+          return { text: add(single), input };
         return {
           text:
             shown.length === 0
@@ -165,7 +160,6 @@ export function createShopTools(session: ShopSession) {
           input,
         };
       },
-      toModelOutput: ({ output }) => toModelText(output),
     }),
     removeFromCart: tool({
       description: "Remove an item from the cart.",
@@ -179,7 +173,6 @@ export function createShopTools(session: ShopSession) {
           return replies.removed(line);
         });
       },
-      toModelOutput: ({ output }) => toModelText(output),
     }),
     setCartQuantity: tool({
       description: "Change the quantity of an item in the cart.",
@@ -194,7 +187,6 @@ export function createShopTools(session: ShopSession) {
           return replies.quantitySet(line, input.quantity);
         });
       },
-      toModelOutput: ({ output }) => toModelText(output),
     }),
     clearCart: tool({
       description: "Remove everything from the cart.",
@@ -203,7 +195,6 @@ export function createShopTools(session: ShopSession) {
         cart.clear();
         return { text: replies.cleared, input: {} };
       },
-      toModelOutput: ({ output }) => toModelText(output),
     }),
   };
 }

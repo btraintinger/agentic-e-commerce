@@ -28,7 +28,19 @@ const euro = String.raw`(?:€|euros?\b|eur\b)`;
 const decimal = String.raw`(\d+(?:[.,]\d{1,2})?)`;
 const amount = String.raw`(?:€\s*)?${decimal}(?:\s*${euro})?`;
 const optionWord = String.raw`(?:number|no\.?|nr\.?|item|option|position)`;
+const buyWord = "(?:add|put|take|buy|want|get|need|order|have)";
 const rx = (source: string, flags = "i") => new RegExp(source, flags);
+// "one" that ends the phrase is a pronoun ("the red one", "add one to the
+// cart"); else it is a number ("add one jacket").
+const phraseEnd = String.raw`\s*(?:$|[.,!?;:]|(?:please|to|into|in|for|from|instead)\b)`;
+// "this" and "that" point at an option only alone: not in "add this hoodie".
+const pronoun = rx(
+  String.raw`\bit\b|\b(?:this|that)\b(?=\s+one\b|${phraseEnd})|\bone\b(?=${phraseEnd})`,
+);
+const otherNumbers = [...numberWords.slice(1), ...ordinals].join("|");
+const anyNumber = rx(
+  String.raw`\b(?:\d+|one\b(?!${phraseEnd})|${otherNumbers})\b`,
+);
 
 const toAmount = (text?: string) =>
   text === undefined ? undefined : Number(text.replace(",", "."));
@@ -62,7 +74,11 @@ const bare = rx(String.raw`(?:€\s*${decimal}|${decimal}\s*${euro})`);
 
 function statedPrices(message: string) {
   const range = between.exec(message);
-  if (range) return { min: toAmount(range[1]), max: toAmount(range[2]) };
+  if (range) {
+    // "between 80 and 20" means the same as "between 20 and 80".
+    const amounts = [toAmount(range[1]) ?? 0, toAmount(range[2]) ?? 0];
+    return { min: Math.min(...amounts), max: Math.max(...amounts) };
+  }
   const min = toAmount(above.exec(message)?.[1]);
   const max = toAmount(below.exec(message)?.[1]);
   if (min !== undefined || max !== undefined) return { min, max };
@@ -96,12 +112,17 @@ const ordinal = rx(String.raw`\b(${ordinals.join("|")})\b${ordinalEnd}`, "gi");
 const notAnOption = String.raw`(?<!\b${optionWord}\s*)`;
 const pieces = String.raw`\s*(?:x\b|times\b|pieces\b|pcs\b|of\b)`;
 // "I want two JKU T-Shirts", but not "I want 30 euro".
-const buyWord = "(?:want|take|buy|add|get|need|order|have)";
 const quantities = [
   rx(String.raw`${notAnOption}\b${count}${pieces}`, "gi"),
   rx(String.raw`\b${buyWord}\s+${count}\b(?!\s*${euro})`, "gi"),
 ];
 const quantityTo = rx(String.raw`\bto ${count}\b`, "gi");
+
+/** Whether the message has a number at all: "add 9", "two", "the third". */
+export const statesNumber = (message: string) => anyNumber.test(message);
+
+/** Whether the message points at an option: "add it", "this one". */
+export const pointsAtOption = (message: string) => pronoun.test(message);
 
 /** The option the message picks: "number 2", "number two", "the second one". */
 export const statedOptionNumber = (message: string) =>
@@ -149,14 +170,26 @@ export function withStatedSize<T extends SearchArgs>(
 ): T {
   const stated = statedSize(message);
   if (stated) return { ...input, size: stated };
-  // The model may only keep a size that the message names.
   const { size } = input;
-  const escaped = size?.replace(/\W/g, "\\$&");
-  const named = size != null && rx(String.raw`\b${escaped}\b`).test(message);
+  const named = size != null && namesSize(message, size);
   return { ...input, size: named ? normalizeSize(size) : undefined };
 }
 
+/**
+ * The model may only keep a size that is a word of the message. Letter sizes
+ * count in upper case only, so "I'm" or "men's" name no size.
+ */
+function namesSize(message: string, size: string) {
+  const letters = rx(`^${letterSize}$`).test(size);
+  const escaped = (letters ? size.toUpperCase() : size).replace(/\W/g, "\\$&");
+  const word = String.raw`(?<![\w'’])${escaped}(?![\w'’])`;
+  return rx(word, letters ? "" : "i").test(message);
+}
+
 // ── Gender ───────────────────────────────────────────────────────────────────
+// prettier-ignore
+const genderWord = /\b((wo)?m[ae]ns?|(fe)?male|lady|ladies|boys?|girls?|guys?|gents?|gentlem[ae]n|unisex|his|him|her|wife|husband|sons?|daughters?|girlfriend|boyfriend|mother|father)\b/i;
+
 /**
  * Keeps the gender of the model only if it quotes words of the message that
  * state it, so an invented gender ("summer outfit" → female) is dropped.
@@ -166,8 +199,14 @@ export function withQuotedGender<T extends SearchArgs>(
   message: string,
 ): Omit<T, "genderWords"> {
   const { genderWords, ...rest } = input;
-  const quote = genderWords?.trim().toLowerCase();
-  const quoted = !!quote && message.toLowerCase().includes(quote);
+  const straight = (text: string) => text.replace(/’/g, "'");
+  const quote = genderWords && straight(genderWords.trim().toLowerCase());
+  // Whole words only: "son" is not quoted from "season", "men" not from "women".
+  const escaped = quote?.replace(/\W/g, "\\$&");
+  const quoted =
+    !!quote &&
+    genderWord.test(quote) &&
+    rx(String.raw`(?<![a-z])${escaped}(?![a-z])`).test(straight(message));
   return { ...rest, gender: quoted ? rest.gender : undefined };
 }
 
@@ -181,8 +220,8 @@ function mentions(message: string, query: string) {
   for (let start = 0; start < parts.length; start++) {
     let joined = "";
     for (const part of parts.slice(start)) {
-      joined += part;
-      if (singular(joined) === wanted) return true;
+      joined += singular(part);
+      if (joined === wanted) return true;
       if (joined.length > wanted.length) break;
     }
   }
@@ -243,23 +282,25 @@ export function findShownByName(
 }
 
 // ── Tool choice by clear words ───────────────────────────────────────────────
-const wantsToBuy = /\b(add|put|take|buy|want|get|order|have)\b/i;
+const wantsToBuy = rx(String.raw`\b${buyWord}\b`);
 const has = (pattern: RegExp) => (message: string) => pattern.test(message);
 
 /**
  * The first matching rule wins, so the order matters: the cart rules come
- * before the buying words ("take … out" is no purchase), a buying word with
- * an option number or a known product before the bare "add", and searching
- * last. A buying word alone is no purchase: "I want a jacket" is a search.
+ * before the buying words ("take … out" is no purchase), a question before
+ * them ("do you have …" is no purchase), a buying word with an option number
+ * or a known product before the bare "add", and searching last. A buying word
+ * alone is no purchase: "I want a jacket" is a search.
  */
 // prettier-ignore
 const wordRules: [ToolName, (m: string, s: PastSearch[]) => boolean][] = [
   ["clearCart", has(/\b(empty|clear)\b.*\b(cart|basket|everything)\b|\b(remove|delete) (everything|all)\b/i)],
   ["setCartQuantity", has(/\b(change|set|update|make)\b.*\b(quantity|amount|(cart )?item \d+|position \d+)\b/i)],
   ["removeFromCart", has(/\b(remove|delete)\b|\btake\b.*\bout\b/i)],
+  ["searchProducts", (m) => /\bdo you (have|sell)\b/i.test(m) || (/\bis there\b/i.test(m) && !/\b(add|put|take|buy|order)\b/i.test(m))],
   ["addToCart", (m, s) => wantsToBuy.test(m) && (statedOptionNumber(m) !== undefined || findShownByName(s, m) !== undefined)],
   ["addToCart", has(/\b(add|put)\b/i)],
-  ["searchProducts", has(/\b(show me|looking for|look for|search|find|i need|i want|do you (have|sell))\b/i)],
+  ["searchProducts", has(/\b(show me|looking for|look for|search|find|i need|i want)\b/i)],
 ];
 
 // ── What the agent and the tools call ────────────────────────────────────────
@@ -292,31 +333,49 @@ type AddArgs = {
 };
 
 /**
- * The message decides the option number, the product and the quantity. The
- * model may put the quantity into number ("Add two JKU Hoodie"), so its
- * number counts only if the message names no earlier product.
+ * The model's option number counts only if the message has a number, and not
+ * if that is the quantity: in "Add two hoodies" or "add one jacket" (with a
+ * name) the number is no option. So "add 2" asks which option is meant, while
+ * "add 1" without a name picks option 1, as one piece is the default anyway.
+ */
+function modelNumber(message: string, { number, name }: AddArgs) {
+  if (number == null || !statesNumber(message)) return undefined;
+  const quantity = statedQuantity(message);
+  const isQuantity = quantity === number && (quantity > 1 || !!name);
+  return isQuantity ? undefined : number;
+}
+
+/**
+ * The message decides the option number, the quantity and which earlier
+ * product to add, if any. The model may put the quantity into number ("Add
+ * two JKU Hoodie"), so its number counts only if the message names no
+ * earlier product.
  */
 export function correctAddToCart<T extends AddArgs>(
   input: T,
   message: string,
   searches: PastSearch[],
-): T {
-  if (!useCorrections) return input;
+): { input: T; product?: ProductOption } {
+  if (!useCorrections) {
+    const { name } = input;
+    return {
+      input,
+      product: name ? findByModelName(searches, name) : undefined,
+    };
+  }
   const named = findShownByName(searches, message);
+  const product =
+    named ??
+    (input.name ? findShownByName(searches, message, input.name) : undefined);
   return {
-    ...input,
-    number: statedOptionNumber(message) ?? (named ? undefined : input.number),
-    name: named?.name ?? input.name,
-    quantity: statedQuantity(message) ?? input.quantity,
+    input: {
+      ...input,
+      number:
+        statedOptionNumber(message) ??
+        (named ? undefined : modelNumber(message, input)),
+      name: product?.name ?? input.name,
+      quantity: statedQuantity(message) ?? input.quantity,
+    },
+    product,
   };
-}
-
-export function correctPreviousProduct(
-  searches: PastSearch[],
-  message: string,
-  modelName: string,
-) {
-  return useCorrections
-    ? findShownByName(searches, message, modelName)
-    : findByModelName(searches, modelName);
 }
