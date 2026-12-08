@@ -4,11 +4,11 @@
 
 | Suite                 | What it tests                                                       | How                                                                | CI                          |
 | --------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------ | --------------------------- |
-| Unit                  | Cart calculation and the agent scaffold                             | Vitest with fixed inputs and a fixed clock                         | Required on PRs             |
+| Unit                  | Cart calculation and the agent's routing and correction rules       | Vitest with fixed inputs and a fixed clock                         | Required on PRs             |
 | API contract          | Health, input errors, and cart rate limits                          | Call the tRPC HTTP handler with Web Requests, without a database   | Required on PRs             |
 | Database integration  | Catalog queries, seeded data rules, cart totals, vouchers           | Call the API against a prepared PostgreSQL                         | Required on PRs             |
 | Semantic search       | Ranking for seasonal, synonym, typo, German, and brand queries      | Rank the embedded catalog with the real embedding model            | Required on PRs             |
-| Agent orchestration   | Tool dispatch, argument validation, and error handling              | Run the agent with a scripted model (AI SDK `MockLanguageModelV4`) | Required once built         |
+| Agent orchestration   | Tool dispatch, argument validation, and error handling              | Run the agent with a scripted model (AI SDK `MockLanguageModelV4`) | Required on PRs             |
 | Real-model evaluation | Tool choice and answers grounded in fixture data                    | Run fixed prompts against a pinned model at temperature 0          | Optional, manual or nightly |
 | React components      | Search and cart controls and their loading, empty, and error states | Render in isolation with Vitest, jsdom, and Testing Library        | Required once built         |
 | Browser end to end    | Search, compare offers, and validate a cart                         | Run Playwright against the production build and a seeded database  | Required once built         |

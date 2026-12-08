@@ -98,7 +98,7 @@ to the same prepared database (after `pnpm db:migrate`, `pnpm db:seed` and
 | Path                                                        | What lives there                          |
 | ----------------------------------------------------------- | ----------------------------------------- |
 | [`src/app/`](src/app/)                                      | Next.js pages and the tRPC HTTP route     |
-| [`src/agent/`](src/agent/)                                  | Shopping agent entry point                |
+| [`src/agent/`](src/agent/)                                  | Shopping agent ([design](doc/agent.md))   |
 | [`src/server/api/`](src/server/api/)                        | tRPC router and procedures                |
 | [`src/server/catalog/`](src/server/catalog/)                | Product filters and queries               |
 | [`src/server/cart/`](src/server/cart/)                      | Cart validation and totals                |
