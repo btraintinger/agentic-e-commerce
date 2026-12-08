@@ -6,7 +6,6 @@ import type { AppRouter } from "@/server/api/root";
 export const allTools = [
   "searchProducts",
   "addToCart",
-  "addPreviousProduct",
   "removeFromCart",
   "setCartQuantity",
   "clearCart",

@@ -6,9 +6,9 @@ import { tool, type ModelMessage } from "ai";
 import { z } from "zod";
 import type { AppRouter } from "@/server/api/root";
 import {
+  correctAddToCart,
   correctNumbers,
   correctPreviousProduct,
-  correctQuantity,
   correctSearch,
   correctShown,
   useCorrections,
@@ -122,48 +122,46 @@ export function createShopTools(session: ShopSession) {
       },
       toModelOutput: ({ output }) => toModelText(output),
     }),
+    // One tool for a shown option and a product of an earlier search: the
+    // user does not care in which list the product was.
     addToCart: tool({
-      description: "Put a shown option into the cart.",
+      description: "Put a shown option or an earlier product into the cart.",
       inputSchema: z.object({
-        number: position.describe("number of the shown option"),
+        number: position.nullish().describe("number of the shown option"),
+        name: z.string().trim().min(1).nullish().describe("product name"),
         quantity: quantity.nullish(),
       }),
       execute: (modelInput, { messages }): ToolReply => {
         const message = lastUserText(messages);
-        const input = correctNumbers(modelInput, message);
+        const input = correctAddToCart(modelInput, message, session.searches);
         const shown = correctShown(session, message);
-        if (shown.length === 0) return { text: replies.searchFirst, input };
-        const option = shown[input.number - 1];
+        const add = (option: ProductOption) =>
+          addOption(cart, option, input.quantity ?? 1);
+
+        // An option number picks from the list the message refers to.
+        if (input.number != null) {
+          if (shown.length === 0) return { text: replies.searchFirst, input };
+          const option = shown[input.number - 1];
+          return {
+            text: option ? add(option) : replies.noSuchOption(shown.length),
+            input,
+          };
+        }
+        // A name picks the latest matching product of all searches.
+        if (input.name) {
+          const option = correctPreviousProduct(
+            session.searches,
+            message,
+            input.name,
+          );
+          return { text: option ? add(option) : replies.notShownBefore, input };
+        }
+        // Neither: ask which option is meant.
         return {
-          text: option
-            ? addOption(cart, option, input.quantity ?? 1)
-            : replies.noSuchOption(shown.length),
-          input,
-        };
-      },
-      toModelOutput: ({ output }) => toModelText(output),
-    }),
-    addPreviousProduct: tool({
-      description: "Put a product from earlier results into the cart by name.",
-      inputSchema: z.object({
-        name: z.string().trim().min(1).describe("product name"),
-        quantity: quantity.nullish(),
-      }),
-      execute: (modelInput, { messages }): ToolReply => {
-        const message = lastUserText(messages);
-        const input = {
-          ...modelInput,
-          quantity: correctQuantity(message, modelInput.quantity),
-        };
-        const option = correctPreviousProduct(
-          session.searches,
-          message,
-          input.name,
-        );
-        return {
-          text: option
-            ? addOption(cart, option, input.quantity ?? 1)
-            : replies.notShownBefore,
+          text:
+            shown.length === 0
+              ? replies.searchFirst
+              : replies.noSuchOption(shown.length),
           input,
         };
       },

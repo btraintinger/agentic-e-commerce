@@ -17,8 +17,6 @@ const intentExamples: Record<Intent, string[]> = {
     "add number 2 to my cart",
     "I'd like to buy the second one",
     "I'll have the first one, please",
-  ],
-  addPreviousProduct: [
     "add the Rain Jacket Campus Edition",
     "I want two of the JKU Hoodie",
   ],

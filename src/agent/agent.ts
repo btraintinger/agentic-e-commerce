@@ -1,4 +1,15 @@
-/** Builds the shopping agent: prompt, examples and one routed tool call per message. */
+/**
+ * The shopping agent. Per message:
+ * 1. route    prepareStep: clear words, else the closest intent → tools
+ *             (router.ts, toolsByWords in corrections.ts)
+ * 2. prompt   prepareStep: rules and examples of these tools, the shown list
+ *             or the cart, and the current message
+ * 3. model    the AI SDK lets the model call one of these tools, one step
+ * 4. correct  execute: values the message states replace the model's
+ *             (correct* in corrections.ts)
+ * 5. run      execute: the search or cart action (tools.ts)
+ * 6. reply    the tool's text is the answer; there is no second model call
+ */
 
 import type { QueryClient } from "@tanstack/react-query";
 import type { TRPCOptionsProxy } from "@trpc/tanstack-react-query";
@@ -59,16 +70,11 @@ const guides: Record<ToolName, { rule: string; examples: ModelMessage[][] }> = {
     ],
   },
   addToCart: {
-    rule: "The user picks an option or says add",
+    rule: "The user picks an option, names a product to buy or says add",
     examples: [
       example("Add 3 of number 4", "addToCart", { number: 4, quantity: 3 }),
       example("I'll take the second one", "addToCart", { number: 2 }),
-    ],
-  },
-  addPreviousProduct: {
-    rule: "The user names a product from earlier results to buy",
-    examples: [
-      example("Add two JKU Hoodie Premium Navy", "addPreviousProduct", {
+      example("Add two JKU Hoodie Premium Navy", "addToCart", {
         name: "JKU Hoodie Premium Navy",
         quantity: 2,
       }),
