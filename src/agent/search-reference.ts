@@ -8,12 +8,16 @@ export interface PastSearch {
   options: ProductOption[];
 }
 
-/** Lower case without separators or a plural s: "Rain Jackets" → "rainjacket". */
+/**
+ * Lower case without separators or the plural s of any word:
+ * "Rain Jackets" → "rainjacket", "T-Shirts Classic" → "tshirtclassic".
+ */
 export const singular = (text: string) =>
   text
     .toLowerCase()
-    .replace(/[^a-z0-9]/g, "")
-    .replace(/s$/, "");
+    .split(/[^a-z0-9]+/)
+    .map((word) => word.replace(/s$/, ""))
+    .join("");
 
 /** Every option found so far, latest search first, each product once. */
 export function pastOptions(searches: PastSearch[]): ProductOption[] {
