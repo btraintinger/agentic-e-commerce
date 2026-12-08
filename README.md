@@ -29,6 +29,7 @@
 <sub>
   <a href="doc/development.md">Development</a> ·
   <a href="doc/api.md">tRPC API</a> ·
+  <a href="doc/chat.md">Chat</a> ·
   <a href="doc/testing.md">Test setup</a> .
   <a href="doc/git/README.md">Git workflow</a>
 </sub>
@@ -98,7 +99,7 @@ to the same prepared database (after `pnpm db:migrate`, `pnpm db:seed` and
 | Path                                                        | What lives there                          |
 | ----------------------------------------------------------- | ----------------------------------------- |
 | [`src/app/`](src/app/)                                      | Next.js pages and the tRPC HTTP route     |
-| [`src/agent/`](src/agent/)                                  | Shopping agent ([design](doc/agent.md))   |
+| [`src/agent/`](src/agent/)                                  | Shopping agent and model setup ([agent](doc/agent.md), [chat](doc/chat.md)) |
 | [`src/server/api/`](src/server/api/)                        | tRPC router and procedures                |
 | [`src/server/catalog/`](src/server/catalog/)                | Product filters and queries               |
 | [`src/server/cart/`](src/server/cart/)                      | Cart validation and totals                |

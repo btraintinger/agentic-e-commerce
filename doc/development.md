@@ -2,7 +2,8 @@
 
 Follow the [README quick start](../README.md#quick-start) to install
 dependencies, start PostgreSQL, and run Next.js. This page covers the database
-workflow, the seed data, semantic search, and CI.
+workflow, the seed data, semantic search, and CI. The in-browser chat has its
+[own page](chat.md).
 
 ## Configuration
 
