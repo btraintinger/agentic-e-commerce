@@ -252,9 +252,7 @@ function withLabel(entry: ModelEntry): ModelOption {
 
 export const MODELS: readonly ModelOption[] = ENTRIES.map(withLabel);
 
-export const DEFAULT_MODEL_ID = "qwen3.5-2b-mlc";
-/** Used when the browser has no WebGPU. */
-export const FALLBACK_MODEL_ID = "qwen3.5-2b-gguf";
+export const DEFAULT_MODEL_ID = "bonsai-1.7b-gguf";
 
 export function findModel(id: string): ModelOption | undefined {
   return MODELS.find((model) => model.id === id);

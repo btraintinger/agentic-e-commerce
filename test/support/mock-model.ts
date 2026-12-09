@@ -39,6 +39,25 @@ export function mockTextModel(deltas: string[]) {
   return new MockLanguageModelV4({
     doStream: () =>
       Promise.resolve({ stream: convertArrayToReadableStream(chunks) }),
+    doGenerate: () =>
+      Promise.resolve({
+        content: [{ type: "text" as const, text: deltas.join("") }],
+        finishReason: { unified: "stop" as const, raw: "stop" },
+        usage: {
+          inputTokens: {
+            total: usage.inputTokens,
+            noCache: usage.inputTokens,
+            cacheRead: undefined,
+            cacheWrite: undefined,
+          },
+          outputTokens: {
+            total: usage.outputTokens,
+            text: usage.outputTokens,
+            reasoning: undefined,
+          },
+        },
+        warnings: [],
+      }),
   });
 }
 

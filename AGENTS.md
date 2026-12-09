@@ -22,18 +22,21 @@ CodeGraph when the index is absent.
 
 ## Project structure
 
-| Path                                         | What lives there                                |
-| -------------------------------------------- | ----------------------------------------------- |
-| [`src/app/`](src/app/)                       | Next.js routes, including the tRPC HTTP handler |
-| [`src/agent/`](src/agent/)                   | Shopping agent: router, corrections, and tools  |
-| [`src/catalog/`](src/catalog/)               | Text embeddings for semantic search             |
-| [`src/components/`](src/components/)         | Chat and cart UI                                |
-| [`src/server/api/`](src/server/api/)         | tRPC router and procedures                      |
-| [`src/server/catalog/`](src/server/catalog/) | Catalog queries                                 |
-| [`src/server/cart/`](src/server/cart/)       | Cart calculations                               |
-| [`src/server/db/`](src/server/db/)           | Database schema and connections                 |
-| [`scripts/seed/`](scripts/seed/)             | Seed definitions                                |
-| [`drizzle/`](drizzle/)                       | Generated migrations                            |
+| Path                                           | What lives there                                |
+| ---------------------------------------------- | ----------------------------------------------- |
+| [`src/app/`](src/app/)                         | Next.js routes, including the tRPC HTTP handler |
+| [`src/agent/`](src/agent/)                     | Shopping agent: router, corrections, and tools  |
+| [`src/agent/models/`](src/agent/models/)       | Browser models: catalog, engines, thinking      |
+| [`src/catalog/`](src/catalog/)                 | Text embeddings for semantic search             |
+| [`src/components/chat/`](src/components/chat/) | Chat UI, tool calls, product cards              |
+| [`src/components/cart/`](src/components/cart/) | Cart state and side sheet                       |
+| [`src/components/ui/`](src/components/ui/)     | shadcn components                               |
+| [`src/server/api/`](src/server/api/)           | tRPC router and procedures                      |
+| [`src/server/catalog/`](src/server/catalog/)   | Catalog queries                                 |
+| [`src/server/cart/`](src/server/cart/)         | Cart calculations                               |
+| [`src/server/db/`](src/server/db/)             | Database schema and connections                 |
+| [`scripts/seed/`](scripts/seed/)               | Seed definitions                                |
+| [`drizzle/`](drizzle/)                         | Generated migrations                            |
 
 ## Development and database
 

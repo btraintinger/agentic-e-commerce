@@ -21,6 +21,31 @@ const model = vi.hoisted(() => ({
 }));
 const opens = () => model.opens as Open[];
 
+// The router's search model: tests settle its load by hand.
+const intents = vi.hoisted(() => ({
+  loads: [] as { resolve: () => void; reject: (error: Error) => void }[],
+}));
+
+vi.mock("@/agent/router", () => ({
+  loadIntents: () =>
+    new Promise<void>((resolve, reject) => {
+      intents.loads.push({ resolve, reject });
+    }),
+  routeMessage: () => Promise.resolve([]),
+}));
+vi.mock("@/trpc/client", () => ({ useTRPC: () => ({}) }));
+vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({}) }));
+vi.mock("@/components/cart/cart-provider", () => {
+  const controls = {
+    lines: () => [],
+    add: () => {},
+    remove: () => {},
+    setQuantity: () => {},
+    clear: () => {},
+  };
+  return { useCart: () => ({ items: [], controls, ...controls }) };
+});
+
 const FULL: Support = {
   webgpu: true,
   shaderF16: true,
@@ -88,6 +113,7 @@ function scriptedModel() {
 }
 
 beforeEach(() => {
+  intents.loads = [];
   model.opens = [];
   model.thinking = false;
   model.support = FULL;
@@ -125,13 +151,13 @@ test("keeps the input disabled and shows download progress until the model is re
   render(<Chat />);
   const input = screen.getByRole("textbox", { name: "Message" });
 
-  expect(opens()[0]?.id).toBe("qwen3.5-2b-mlc");
+  expect(opens()[0]?.id).toBe("bonsai-1.7b-gguf");
   expect(input).toBeDisabled();
   expect(screen.getByRole("button", { name: "Model" })).toHaveTextContent(
-    "Qwen3.5 2B",
+    "Bonsai (1-bit) 1.7B",
   );
   expect(screen.getByRole("button", { name: "Engine" })).toHaveTextContent(
-    "WebLLM",
+    "wllama",
   );
   expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
   expect(
@@ -147,23 +173,23 @@ test("keeps the input disabled and shows download progress until the model is re
   expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
 });
 
-test("starts on a model that runs on the CPU when the browser has no WebGPU", () => {
+test("starts on the default model, which needs no WebGPU, when the browser has none", () => {
   model.support = NO_GPU;
 
   render(<Chat />);
 
-  expect(opens()[0]?.id).toBe("qwen3.5-2b-gguf");
+  expect(opens()[0]?.id).toBe("bonsai-1.7b-gguf");
   expect(screen.getByRole("button", { name: "Engine" })).toHaveTextContent(
     "wllama",
   );
 });
 
-test("starts on a model that runs on the CPU when the GPU lacks shader-f16", () => {
+test("starts on the default model when the GPU lacks shader-f16", () => {
   model.support = { ...FULL, shaderF16: false };
 
   render(<Chat />);
 
-  expect(opens()[0]?.id).toBe("qwen3.5-2b-gguf");
+  expect(opens()[0]?.id).toBe("bonsai-1.7b-gguf");
 });
 
 test("loads nothing and keeps the input and both selectors disabled until the browser check finishes", async () => {
@@ -183,10 +209,10 @@ test("loads nothing and keeps the input and both selectors disabled until the br
   model.support = NO_GPU;
   rerender(<Chat />);
 
-  expect(opens().map((open) => open.id)).toEqual(["qwen3.5-2b-gguf"]);
-  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  expect(opens().map((open) => open.id)).toEqual(["bonsai-1.7b-gguf"]);
+  expect(screen.queryByText(/Checking this browser/)).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Model" })).toHaveTextContent(
-    "Qwen3.5 2B",
+    "Bonsai (1-bit) 1.7B",
   );
   const menu = await openMenu(user, "Model");
   expect(menu.getAllByRole("menuitemradio")).toHaveLength(9);
@@ -293,6 +319,7 @@ test("without a GPU every size with a CPU build stays selectable", async () => {
 
 test("the engine menu offers only the builds that exist for the size", async () => {
   const user = userEvent.setup();
+  localStorage.setItem("chat-model", "qwen3.5-2b-mlc");
   render(<Chat />);
 
   let menu = await openMenu(user, "Engine");
@@ -344,7 +371,7 @@ test("a saved choice of the removed Ternary-Bonsai build falls back to the defau
 
   render(<Chat />);
 
-  expect(opens().map((open) => open.id)).toEqual(["qwen3.5-2b-mlc"]);
+  expect(opens().map((open) => open.id)).toEqual(["bonsai-1.7b-gguf"]);
 });
 
 test("the engine menu greys out the builds this browser cannot run, with the reason", async () => {
@@ -384,7 +411,7 @@ test("falls back to the default when the saved model is no longer offered", () =
 
   render(<Chat />);
 
-  expect(opens().map((open) => open.id)).toEqual(["qwen3.5-2b-mlc"]);
+  expect(opens().map((open) => open.id)).toEqual(["bonsai-1.7b-gguf"]);
 });
 
 test("picking a size loads it on the same engine, remembers it, and keeps the conversation", async () => {
@@ -414,6 +441,7 @@ test("picking a size loads it on the same engine, remembers it, and keeps the co
 
 test("picking a size the current engine does not offer moves to the first engine that does", async () => {
   const user = userEvent.setup();
+  localStorage.setItem("chat-model", "qwen3.5-2b-mlc");
   render(<Chat />);
 
   await choose(user, "Model", /^1.7B 250–290 MB/);
@@ -435,6 +463,7 @@ test("picking a size moves off an engine that cannot run it here", async () => {
 
 test("picking an engine loads the matching build and remembers it", async () => {
   const user = userEvent.setup();
+  localStorage.setItem("chat-model", "qwen3.5-2b-mlc");
   render(<Chat />);
 
   await choose(user, "Engine", /^wllama/);
@@ -493,6 +522,7 @@ test("thinking is off by default", () => {
 
 test("the thinking switch turns thinking on and off, and remembers it", async () => {
   const user = userEvent.setup();
+  localStorage.setItem("chat-model", "qwen3.5-2b-mlc");
   render(<Chat />);
   const toggle = screen.getByRole("button", { name: "Thinking" });
 
@@ -521,6 +551,7 @@ test("flipping the thinking switch does not load the model again", async () => {
 });
 
 test("starts with the thinking choice saved last time", () => {
+  localStorage.setItem("chat-model", "qwen3.5-2b-mlc");
   localStorage.setItem("chat-thinking", "true");
 
   render(<Chat />);
@@ -560,6 +591,7 @@ test("the thinking switch is disabled for a model that cannot think, and says so
 
 test("the reasoning of a model shows in the chat when thinking is on", async () => {
   const user = userEvent.setup();
+  localStorage.setItem("chat-model", "qwen3.5-2b-mlc");
   render(<Chat />);
   await user.click(screen.getByRole("button", { name: "Thinking" }));
   await finish(opens()[0]);
@@ -585,4 +617,60 @@ test("without thinking the chat shows no reasoning", async () => {
   expect(
     screen.queryByRole("button", { name: /Thought/ }),
   ).not.toBeInTheDocument();
+});
+
+test("loads the search model once, shows a quiet notice meanwhile, and marks the chat ready", async () => {
+  render(<Chat />);
+
+  expect(intents.loads).toHaveLength(1);
+  expect(screen.getByText("Loading the search model…")).toBeInTheDocument();
+  expect(screen.getByTestId("chat")).toHaveAttribute(
+    "data-search-state",
+    "loading",
+  );
+
+  await act(() => {
+    intents.loads[0]?.resolve();
+    return Promise.resolve();
+  });
+
+  expect(
+    screen.queryByText("Loading the search model…"),
+  ).not.toBeInTheDocument();
+  expect(screen.getByTestId("chat")).toHaveAttribute(
+    "data-search-state",
+    "ready",
+  );
+  expect(intents.loads).toHaveLength(1);
+});
+
+test("says that only exact words are found when the search model fails", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  render(<Chat />);
+
+  await act(() => {
+    intents.loads[0]?.reject(new Error("no network"));
+    return Promise.resolve();
+  });
+
+  expect(
+    screen.getByText(
+      "The search model could not be loaded. Only exact words are found.",
+    ),
+  ).toBeInTheDocument();
+  expect(screen.getByTestId("chat")).toHaveAttribute(
+    "data-search-state",
+    "failed",
+  );
+});
+
+test("the chat is marked ready and idle once the model loaded", async () => {
+  render(<Chat />);
+  const chat = screen.getByTestId("chat");
+  expect(chat).toHaveAttribute("data-model-ready", "false");
+
+  await finish(opens()[0]);
+
+  expect(chat).toHaveAttribute("data-model-ready", "true");
+  expect(chat).toHaveAttribute("data-busy", "false");
 });

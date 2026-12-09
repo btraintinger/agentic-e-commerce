@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   DEFAULT_MODEL_ID,
-  FALLBACK_MODEL_ID,
   ENGINES,
   findModel,
   findSize,
@@ -205,7 +204,7 @@ describe("initialModelId", () => {
       DEFAULT_MODEL_ID,
     );
     expect(initialModelId("ternary-bonsai-4b-onnx", none)).toBe(
-      FALLBACK_MODEL_ID,
+      DEFAULT_MODEL_ID,
     );
   });
 
@@ -215,14 +214,20 @@ describe("initialModelId", () => {
     expect(initialModelId(undefined, full)).toBe(DEFAULT_MODEL_ID);
   });
 
-  test("falls back to the CPU model without WebGPU or without shader-f16", () => {
-    expect(initialModelId("qwen3.5-4b-mlc", none)).toBe(FALLBACK_MODEL_ID);
+  test("starts on the default CPU model without WebGPU or without shader-f16", () => {
+    expect(initialModelId("qwen3.5-4b-mlc", none)).toBe(DEFAULT_MODEL_ID);
     expect(initialModelId(null, { ...full, shaderF16: false })).toBe(
-      FALLBACK_MODEL_ID,
+      DEFAULT_MODEL_ID,
     );
     expect(
       initialModelId("qwen3.5-4b-mlc", { ...full, shaderF16: false }),
-    ).toBe(FALLBACK_MODEL_ID);
+    ).toBe(DEFAULT_MODEL_ID);
+  });
+
+  test("starts on the default even when it cannot run here", () => {
+    expect(initialModelId(null, { ...none, wasm: false })).toBe(
+      DEFAULT_MODEL_ID,
+    );
   });
 
   test("keeps a saved model that runs on the CPU when shader-f16 is missing", () => {

@@ -44,8 +44,8 @@ listed by the Hugging Face API. On load the page probes the browser once
 (`navigator.gpu` alone is not enough), the adapter must offer `shader-f16` for
 `webgpu-f16` models, and WebAssembly must run for the CPU engines. Until the
 probe finishes the chat shows "Checking this browser…", loads nothing, and
-keeps the input and both dropdowns disabled. The default is `Qwen3.5 2B` on
-WebLLM, or on wllama without a usable GPU or `shader-f16`. The choice is saved
+keeps the input and both dropdowns disabled. The default is the 1-bit
+`Bonsai 1.7B` on wllama, which runs on WebAssembly without WebGPU. The choice is saved
 in `localStorage`; the chat starts loading that model once the probe is done,
 and the weights are cached by the browser. The input stays disabled until the
 model has loaded. Only one model stays in memory: switching ends the old
@@ -107,9 +107,43 @@ streams; the middleware reads such a request with `startWithReasoning`, chosen
 per request so the model object stays the same. WebLLM adds no prefix, so its
 model writes its own `<think>` and is read as usual, as is every request with
 thinking off. A model that writes a second `<think>` after the prompt's one, or
-never closes the block, is not handled: its text shows as reasoning. The agent
-has one sample tool, `helloWorld`, which takes a `size` (font size in pixels) and shows
-a big "Hello World" card in the chat. The chat renders every tool call as a
-collapsible line.
-[Model switching](../src/agent/models/session.ts) · [Engines](../src/agent/models/engines/) · [Agent](../src/agent/agent.ts) ·
-[Chat UI](../src/components/chat/chat.tsx)
+never closes the block, is not handled: its text shows as reasoning.
+
+## Agent and tools
+
+The agent is the shop agent of the [agent page](agent.md): router, corrections,
+and the tools `searchProducts`, `addToCart`, `removeFromCart`,
+`setCartQuantity`, and `clearCart`. One agent exists per loaded model, and the
+chat gives it the tRPC client, the query client, and the cart controls of
+`CartProvider`, which read the latest cart through a ref. Its examples are written
+as `tool_call` code fences, the format of `@browser-ai/web-llm` (see the
+[agent page](agent.md#examples)).
+
+A failed reply shows `replies.failure`, and the error goes to the console.
+
+The home page loads the router's search model (`loadIntents`) once, as soon as
+the browser check lets the chat start. Until it loads, the chat shows a quiet
+notice; if it fails, the notice says that only exact words are found, and
+searches fall back to text.
+
+## Conversation and cart
+
+The tool reply is the answer: `ToolReply.text` shows in a message bubble, above
+a collapsible trace with the call's input and output as JSON. A search reply
+with `options` adds a list of product cards (number, name, variant, price, and
+an Add button). The button puts the option into the cart and appends the
+returned text as an assistant message; it is disabled while the chat is busy.
+The cart is a button with an item count in the page header, next to the theme
+toggle. It opens a side sheet with numbered lines (name, variant, unit price,
+quantity stepper, remove button), the subtotal, and a "Check total" button that
+calls `cart.validate` and shows shipping, the grand total, and issues.
+"New chat" forgets the shown options and searches, and keeps the cart.
+
+The end-to-end driver relies on these hooks: `data-testid` `chat` (with
+`data-model-ready`, `data-busy`, and `data-search-state`), `chat-input`,
+`chat-send`, `chat-entry` (with `data-role`), `chat-new`, `tool-call` (with the
+call as JSON in `data-call`), `product-card`, `cart-open`, `cart-count`, and
+`cart-line`.
+
+[Model switching](../src/agent/models/session.ts) · [Engines](../src/agent/models/engines/) · [Agent](agent.md) ·
+[Chat UI](../src/components/chat/chat.tsx) · [Cart](../src/components/cart/cart-sheet.tsx)

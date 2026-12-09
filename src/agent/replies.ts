@@ -9,8 +9,6 @@ const label = ({ name, variantName }: { name: string; variantName: string }) =>
 export const replies = {
   retry: "Sorry, I did not get that. Could you please ask again?",
   failure: "Something went wrong. Please try again later.",
-  modelLost:
-    "The chat model crashed because the graphics card ran out of memory. Please reload the page.",
   noResults: (query: string) =>
     `Sorry, I found no “${query}” that matches your request.`,
   found: (count: number, query: string) =>

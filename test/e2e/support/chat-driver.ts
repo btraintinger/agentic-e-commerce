@@ -61,6 +61,6 @@ export async function send(page: Page, message: string): Promise<ChatTurn> {
   const reply = (await answer.locator("p").first().textContent())?.trim() ?? "";
   const pre = answer.getByTestId("tool-call");
   if ((await pre.count()) === 0) return { reply, call: null };
-  const raw = (await pre.first().textContent()) ?? "";
+  const raw = (await pre.first().getAttribute("data-call")) ?? "";
   return { reply, call: JSON.parse(raw) as ToolCall };
 }

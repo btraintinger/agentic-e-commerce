@@ -6,8 +6,9 @@ import {
   type LanguageModel,
   type UIMessage,
 } from "ai";
-import { useEffect, useMemo, useState } from "react";
-import { createShoppingAgent } from "@/agent/agent";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createShopSession, createShoppingAgent } from "@/agent/agent";
 import { openModel, setThinking } from "@/agent/models/session";
 import { findModel } from "@/agent/models/catalog";
 import {
@@ -17,6 +18,9 @@ import {
   saveThinking,
 } from "@/agent/models/preference";
 import { initialModelId } from "@/agent/models/support";
+import { loadIntents } from "@/agent/router";
+import { useCart } from "@/components/cart/cart-provider";
+import { useTRPC } from "@/trpc/client";
 import { Conversation } from "./conversation";
 import { useSupport } from "./use-support";
 
@@ -58,16 +62,57 @@ function Notice({ load, label }: { load: Load; label: string }) {
   );
 }
 
-function useTransport(model: LanguageModel | undefined) {
-  return useMemo(
-    () =>
-      model
-        ? new DirectChatTransport({
-            agent: createShoppingAgent(model),
-          })
-        : undefined,
-    [model],
+function SearchNotice({ state }: { state: SearchState }) {
+  if (state === "ready") return null;
+  return (
+    <p role="status" className="text-sm text-muted-foreground">
+      {state === "loading"
+        ? "Loading the search model…"
+        : "The search model could not be loaded. Only exact words are found."}
+    </p>
   );
+}
+
+function useShop(model: LanguageModel | undefined) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const { controls } = useCart();
+  // The session outlives the model: a switch keeps the options the cards show.
+  const session = useMemo(
+    () => createShopSession(trpc, queryClient, controls),
+    [trpc, queryClient, controls],
+  );
+  return useMemo(() => {
+    if (!model) return undefined;
+    const shop = createShoppingAgent(
+      model,
+      trpc,
+      queryClient,
+      controls,
+      session,
+    );
+    return { shop, transport: new DirectChatTransport({ agent: shop.agent }) };
+  }, [model, trpc, queryClient, controls, session]);
+}
+
+type SearchState = "loading" | "ready" | "failed";
+
+/** Loads the search model of the router once, as soon as the chat can run. */
+function useSearchState(start: boolean): SearchState {
+  const [state, setState] = useState<SearchState>("loading");
+  const started = useRef(false);
+  useEffect(() => {
+    if (!start || started.current) return;
+    started.current = true;
+    loadIntents().then(
+      () => setState("ready"),
+      (error: unknown) => {
+        console.error(error);
+        setState("failed");
+      },
+    );
+  }, [start]);
+  return state;
 }
 
 // Stands in while a model loads; the input is disabled, so it is never used.
@@ -118,9 +163,8 @@ export function LocalChat() {
     setThinking(thinking);
   }, [thinking]);
 
-  const transport = useTransport(
-    load.status === "ready" ? load.model : undefined,
-  );
+  const searchState = useSearchState(modelId !== undefined);
+  const shopChat = useShop(load.status === "ready" ? load.model : undefined);
 
   function changeModel(id: string) {
     if (!modelId || id === modelId) return;
@@ -136,7 +180,10 @@ export function LocalChat() {
 
   return (
     <Conversation
-      transport={transport ?? loadingTransport}
+      transport={shopChat?.transport ?? loadingTransport}
+      searchState={searchState}
+      onAddOption={shopChat?.shop.addOption}
+      onNewChat={shopChat?.shop.reset}
       modelId={modelId}
       support={support}
       onModelChange={changeModel}
@@ -148,7 +195,10 @@ export function LocalChat() {
       disabled={!modelId || load.status !== "ready"}
       notice={
         modelId ? (
-          <Notice load={load} label={findModel(modelId)?.label ?? modelId} />
+          <>
+            <Notice load={load} label={findModel(modelId)?.label ?? modelId} />
+            <SearchNotice state={searchState} />
+          </>
         ) : (
           <p role="status" className="text-sm text-muted-foreground">
             Checking this browser…

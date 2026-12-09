@@ -1,9 +1,11 @@
 # Shopping agent
 
-The chat runs a small language model in the browser (`Qwen3-0.6B` through
-WebLLM) and lets it call shop tools with the AI SDK. A model this small picks
+The chat runs a small language model in the browser and lets it call shop tools
+with the AI SDK. Which model and engine (WebLLM, wllama, Transformers.js) runs
+is the user's choice; see the [chat page](chat.md). A model this small picks
 the wrong tool or invents values often, so the code around it narrows its
-choice before the call and checks its arguments after the call.
+choice before the call and checks its arguments after the call. The pipeline
+below does not depend on the engine.
 
 ## One message
 
@@ -19,11 +21,25 @@ choice before the call and checks its arguments after the call.
 Fixed replies keep answers fast and grounded: the model never describes
 products it has not seen.
 
+## Examples
+
+The prompt holds a few examples of each allowed tool as earlier turns: the user
+message, then the assistant's call as a `tool_call` code fence, the format
+`@browser-ai/web-llm` asks the model to write. The other engines get the same
+text.
+
+## Thinking
+
+The agent asks WebLLM not to think. The thinking switch of the chat, applied by
+the model setup in `models/session.ts`, overrides this option on every request.
+The think block is split off into reasoning parts and shown in the chat.
+
 ## Files
 
 | File                  | What lives there                                                     |
 | --------------------- | -------------------------------------------------------------------- |
 | `agent.ts`            | Prompt, examples, and the agent with its session                     |
+| `types.ts`            | Shared types: options, cart lines and controls, tool replies         |
 | `router.ts`           | Intent examples and the embedding-based choice of tools              |
 | `corrections.ts`      | Rules that read the message and replace the model's choice or values |
 | `tools.ts`            | The tool schemas and what each tool does                             |
@@ -59,4 +75,5 @@ Two constants turn parts off to compare the model with and without help:
 
 `test/unit/agent/` runs the agent with a scripted model and tests the rules
 directly. `test/e2e/` replays chats with the real model in Chrome
-(`pnpm test:prompts`); see the [test plan](testing.md).
+(`pnpm test:prompts`); see the [test plan](testing.md). The e2e driver reads
+each call from the `data-call` attribute of the `tool-call` element.
