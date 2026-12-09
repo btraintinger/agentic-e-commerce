@@ -8,6 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ChatTransport, UIMessage } from "ai";
 import { createChat } from "@shadcn/helpers/ai-sdk";
 import { afterEach, expect, test, vi } from "vitest";
 import {
@@ -18,6 +19,8 @@ import { Chat } from "@/components/chat/chat";
 import { Conversation } from "@/components/chat/conversation";
 import { SUGGESTIONS } from "@/components/chat/suggestions";
 import { ToolCall, type ToolPart } from "@/components/chat/tool-call";
+import type { ProductOption, ToolReply } from "@/agent/types";
+import { replies } from "@/agent/replies";
 
 afterEach(cleanup);
 
@@ -158,28 +161,6 @@ test("renders a tool call as a line that expands to input and output", async () 
   expect(trace).toHaveTextContent('"temperature": 21');
 });
 
-test("renders a big hello world card at the requested font size", async () => {
-  const chat = createChat()
-    .user("Say hello world")
-    .assistant(({ writer }) => {
-      writer
-        .tool("helloWorld", { input: { size: 72 } })
-        .output({ text: "Hello World", size: 72 });
-    });
-  const user = userEvent.setup();
-  render(<Chat transport={chat.transport({ delayMs: undefined })} />);
-
-  await user.type(textbox(), "Say hello world{Enter}");
-
-  const card = await waitFor(() => {
-    const element = document.querySelector("[data-slot=hello-world-card]");
-    expect(element).not.toBeNull();
-    return element as HTMLElement;
-  });
-  expect(card).toHaveTextContent("Hello World");
-  expect(card).toHaveStyle({ fontSize: "72px" });
-});
-
 test("renders dynamic tools, running, failed and denied states", () => {
   const input = { query: "bag" };
   const parts: ToolPart[] = [
@@ -272,7 +253,7 @@ test("the new chat button is disabled when empty and clears the conversation", a
   ).toBeInTheDocument();
 });
 
-test("new chat during a reply stops it and clears the conversation", async () => {
+test("new chat is disabled while a reply streams", async () => {
   const chat = createChat()
     .user("Hello")
     .assistant("One two three four five six seven eight");
@@ -281,12 +262,42 @@ test("new chat during a reply stops it and clears the conversation", async () =>
 
   await user.type(textbox(), "Hello{Enter}");
   await screen.findByRole("button", { name: "Stop" });
-  await user.click(screen.getByRole("button", { name: "New chat" }));
+  expect(screen.getByRole("button", { name: "New chat" })).toBeDisabled();
 
-  expect(
-    await screen.findByRole("button", { name: "Send" }),
-  ).toBeInTheDocument();
-  expect(screen.queryByText("Hello")).not.toBeInTheDocument();
+  await screen.findByText("One two three four five six seven eight");
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "New chat" })).toBeEnabled(),
+  );
+});
+
+test("the cards of an older answer cannot add while a new reply streams", async () => {
+  const chat = createChat()
+    .user("Hoodie")
+    .assistant(({ writer }) => {
+      writer.tool("searchProducts", { input: found.input }).output(found);
+    })
+    .user("Thanks")
+    .assistant("One two three four five six seven eight");
+  const user = userEvent.setup();
+  render(
+    <Conversation
+      transport={chat.transport({ delayMs: 100 })}
+      onAddOption={() => "ok"}
+    />,
+  );
+  await user.type(textbox(), "Hoodie{Enter}");
+  await waitFor(() =>
+    expect(screen.getAllByTestId("product-card")).toHaveLength(2),
+  );
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled(),
+  );
+
+  await user.type(textbox(), "Thanks{Enter}");
+  await screen.findByRole("button", { name: "Stop" });
+
+  for (const button of screen.getAllByRole("button", { name: /^Add / }))
+    expect(button).toBeDisabled();
 });
 
 test("the new chat button moves into the page header slot when there is one", () => {
@@ -332,4 +343,199 @@ test("the thinking switch is locked while an answer streams, like the model list
   );
   await user.click(toggle);
   expect(onThinkingChange).toHaveBeenCalledWith(true);
+});
+
+const option = (
+  number: number,
+  name: string,
+  price: number,
+): ProductOption => ({
+  number,
+  productId: `p${number}`,
+  offerId: `o${number}`,
+  name,
+  variantName: "Navy / M",
+  price,
+});
+
+const found: ToolReply = {
+  text: replies.found(2, "hoodie"),
+  input: { query: "hoodie", maxPriceEur: 60 },
+  options: [
+    option(1, "JKU Hoodie", 4900),
+    option(2, "JKU Hoodie Premium", 5900),
+  ],
+};
+
+function searchChat() {
+  return createChat()
+    .user("Hoodie")
+    .assistant(({ writer }) => {
+      writer.tool("searchProducts", { input: found.input }).output(found);
+    });
+}
+
+test("a tool reply is the answer, with the trace and a card for each option", async () => {
+  const user = userEvent.setup();
+  render(
+    <Conversation
+      transport={searchChat().transport({ delayMs: undefined })}
+      onAddOption={() => ""}
+    />,
+  );
+
+  await user.type(textbox(), "Hoodie{Enter}");
+
+  expect(await screen.findByText(found.text)).toBeInTheDocument();
+  const entries = screen.getAllByTestId("chat-entry");
+  expect(entries.map((entry) => entry.dataset.role)).toEqual([
+    "user",
+    "assistant",
+  ]);
+  // Origin's e2e driver reads the call from this element.
+  expect(
+    JSON.parse(screen.getByTestId("tool-call").dataset.call ?? ""),
+  ).toEqual({ tool: "searchProducts", input: found.input });
+  const cards = screen.getAllByTestId("product-card");
+  expect(cards).toHaveLength(2);
+  expect(cards[1]).toHaveTextContent("2");
+  expect(cards[1]).toHaveTextContent("JKU Hoodie Premium");
+  expect(cards[1]).toHaveTextContent("Navy / M");
+  expect(cards[1]).toHaveTextContent("€59.00");
+  expect(
+    screen.getByRole("button", { name: /Ran searchProducts/ }),
+  ).toBeInTheDocument();
+});
+
+test("the Add button of a card adds the option and answers in the conversation", async () => {
+  const onAddOption = vi.fn(
+    () => "Added 1 × JKU Hoodie (Navy / M) to your cart.",
+  );
+  const user = userEvent.setup();
+  render(
+    <Conversation
+      transport={searchChat().transport({ delayMs: undefined })}
+      onAddOption={onAddOption}
+    />,
+  );
+  await user.type(textbox(), "Hoodie{Enter}");
+  const [card] = await screen.findAllByTestId("product-card");
+
+  await user.click(within(card).getByRole("button", { name: /Add/ }));
+
+  expect(onAddOption).toHaveBeenCalledWith(found.options?.[0]);
+  expect(
+    await screen.findByText("Added 1 × JKU Hoodie (Navy / M) to your cart."),
+  ).toBeInTheDocument();
+  const entries = screen.getAllByTestId("chat-entry");
+  expect(entries.at(-1)).toHaveAttribute("data-role", "assistant");
+});
+
+test("a card cannot add while the chat is busy", () => {
+  const part: ToolPart = {
+    type: "tool-searchProducts",
+    toolCallId: "1",
+    state: "output-available",
+    input: found.input,
+    output: found,
+  };
+  const onAdd = vi.fn();
+  const { rerender } = render(
+    <ToolCall part={part} running onAdd={onAdd} busy />,
+  );
+  for (const button of screen.getAllByRole("button", { name: /Add/ }))
+    expect(button).toBeDisabled();
+
+  rerender(<ToolCall part={part} running={false} onAdd={onAdd} />);
+  for (const button of screen.getAllByRole("button", { name: /Add/ }))
+    expect(button).toBeEnabled();
+});
+
+test("a failed shop tool says to ask again", () => {
+  render(
+    <ToolCall
+      part={{
+        type: "tool-searchProducts",
+        toolCallId: "1",
+        state: "output-error",
+        input: found.input,
+        errorText: "Invalid input",
+      }}
+      running={false}
+    />,
+  );
+
+  expect(screen.getByText(replies.retry)).toBeInTheDocument();
+  expect(
+    JSON.parse(screen.getByTestId("tool-call").dataset.call ?? ""),
+  ).toEqual({
+    tool: "searchProducts",
+    input: found.input,
+    error: "Invalid input",
+  });
+});
+
+test("a failed reply says that something went wrong", async () => {
+  const user = userEvent.setup();
+  const failing = (message: string): ChatTransport<UIMessage> => ({
+    sendMessages: () => Promise.reject(new Error(message)),
+    reconnectToStream: () => Promise.resolve(null),
+  });
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  render(<Conversation transport={failing("boom")} />);
+
+  await user.type(textbox(), "Hi{Enter}");
+  expect(await screen.findByRole("alert")).toHaveTextContent(replies.failure);
+});
+
+test("the chat root tells that the model and the search model are not ready yet", () => {
+  render(
+    <Conversation
+      transport={searchChat().transport({ delayMs: undefined })}
+      disabled
+      searchState="loading"
+    />,
+  );
+
+  const root = screen.getByTestId("chat");
+  expect(root).toHaveAttribute("data-model-ready", "false");
+  expect(root).toHaveAttribute("data-search-state", "loading");
+  expect(root).toHaveAttribute("data-busy", "false");
+});
+
+test("the chat root is busy while a reply is on its way", async () => {
+  const user = userEvent.setup();
+  render(
+    <Conversation
+      transport={createChat()
+        .user("Hello")
+        .assistant("One two three four five six")
+        .transport({ delayMs: 100 })}
+      searchState="ready"
+    />,
+  );
+  const root = screen.getByTestId("chat");
+  expect(root).toHaveAttribute("data-model-ready", "true");
+  expect(root).toHaveAttribute("data-busy", "false");
+
+  await user.type(textbox(), "Hello{Enter}");
+  await waitFor(() => expect(root).toHaveAttribute("data-busy", "true"));
+  await waitFor(() => expect(root).toHaveAttribute("data-busy", "false"));
+});
+
+test("new chat tells the agent to forget the options", async () => {
+  const onNewChat = vi.fn();
+  const user = userEvent.setup();
+  render(
+    <Conversation
+      transport={searchChat().transport({ delayMs: undefined })}
+      onNewChat={onNewChat}
+    />,
+  );
+  await user.type(textbox(), "Hoodie{Enter}");
+  await screen.findByText(found.text);
+
+  await user.click(screen.getByTestId("chat-new"));
+
+  expect(onNewChat).toHaveBeenCalledOnce();
 });

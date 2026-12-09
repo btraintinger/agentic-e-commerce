@@ -1,6 +1,5 @@
 import {
   DEFAULT_MODEL_ID,
-  FALLBACK_MODEL_ID,
   findModel,
   type Engine,
   type ModelOption,
@@ -139,15 +138,12 @@ export function transformersDevice(
 
 // Initial model
 
-/** The model to start with: the saved choice if it can start here, else a default that runs. */
+/** The model to start with: the saved choice if it can start here, else the default. */
 export function initialModelId(
   saved: string | null | undefined,
   support: Support,
 ): string {
   const savedModel = saved ? findModel(saved) : undefined;
   if (savedModel && isSupported(savedModel, support)) return savedModel.id;
-  const preferred = findModel(DEFAULT_MODEL_ID);
-  return preferred && isSupported(preferred, support)
-    ? preferred.id
-    : FALLBACK_MODEL_ID;
+  return DEFAULT_MODEL_ID;
 }

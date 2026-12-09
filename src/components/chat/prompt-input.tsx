@@ -61,6 +61,7 @@ export function PromptInput({
     <form onSubmit={onFormSubmit}>
       <InputGroup>
         <InputGroupTextarea
+          data-testid="chat-input"
           aria-label="Message"
           placeholder="Write a message"
           rows={1}
@@ -92,6 +93,7 @@ export function PromptInput({
                 variant="default"
                 size="icon-sm"
                 className="rounded-full"
+                data-testid="chat-send"
                 aria-label="Send"
                 disabled={disabled || value.trim() === ""}
               >

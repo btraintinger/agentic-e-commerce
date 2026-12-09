@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 import {
   DEFAULT_MODEL_ID,
   ENGINES,
-  FALLBACK_MODEL_ID,
   FAMILIES,
   findModel,
   findSize,
@@ -15,9 +14,8 @@ test("model ids are unique", () => {
   expect(new Set(ids).size).toBe(ids.length);
 });
 
-test("the defaults exist and need different hardware", () => {
-  expect(findModel(DEFAULT_MODEL_ID)?.engine).toBe("web-llm");
-  expect(findModel(FALLBACK_MODEL_ID)?.engine).toBe("wllama");
+test("the default exists and runs on the CPU", () => {
+  expect(findModel(DEFAULT_MODEL_ID)?.engine).toBe("wllama");
 });
 
 test("every ONNX model names its quantization", () => {

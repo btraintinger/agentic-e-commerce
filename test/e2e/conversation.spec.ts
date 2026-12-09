@@ -39,10 +39,12 @@ test("a card click fills the cart and New keeps it", async ({
 }) => {
   await openChat(page);
   await send(page, "Show me headphones");
-  await page.getByTestId("product-card").first().click();
-  await expect(page.getByTestId("cart-line")).toHaveCount(1);
+  await page.getByTestId("product-card").first().getByRole("button").click();
+  await expect(page.getByTestId("cart-count")).toHaveText("1");
   await page.getByTestId("chat-new").click();
   await expect(page.getByTestId("chat-entry")).toHaveCount(0);
+  // The cart is a side sheet in the header.
+  await page.getByTestId("cart-open").click();
   await expect(page.getByTestId("cart-line")).toHaveCount(1);
 });
 

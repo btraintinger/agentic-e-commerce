@@ -1,11 +1,18 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
-import { isToolUIPart, type ChatTransport, type UIMessage } from "ai";
+import {
+  generateId,
+  isToolUIPart,
+  type ChatTransport,
+  type UIMessage,
+} from "ai";
 import { SquarePenIcon } from "lucide-react";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Support } from "@/agent/models/support";
+import { replies } from "@/agent/replies";
+import type { ProductOption } from "@/agent/types";
 import { CHAT_ACTIONS_ID } from "@/components/chat/actions-slot";
 import { ModelSelector } from "@/components/chat/model-selector";
 import { Markdown } from "@/components/chat/markdown";
@@ -45,6 +52,12 @@ type ConversationProps<UI_MESSAGE extends UIMessage> = {
   disabled?: boolean;
   /** Status content shown above the input. */
   notice?: ReactNode;
+  /** Whether the search model of the router loaded; becomes `data-search-state`. */
+  searchState?: "loading" | "ready" | "failed";
+  /** Puts an option from a card into the cart and returns what to tell the user. */
+  onAddOption?: (option: ProductOption) => string;
+  /** Called when the user starts a new chat, so the agent forgets the options. */
+  onNewChat?: () => void;
 };
 
 // The slot is part of the page, not of this component: look it up after each commit.
@@ -69,10 +82,15 @@ function MessagePart({
   part,
   role,
   running,
+  busy,
+  onAdd,
 }: {
   part: Part;
   role: UIMessage["role"];
   running: boolean;
+  /** The chat is streaming, so no card may add. */
+  busy: boolean;
+  onAdd?: (option: ProductOption) => void;
 }) {
   if (part.type === "text") {
     if (role === "user") {
@@ -102,7 +120,9 @@ function MessagePart({
       />
     );
   }
-  if (isToolUIPart(part)) return <ToolCall part={part} running={running} />;
+  if (isToolUIPart(part)) {
+    return <ToolCall part={part} running={running} onAdd={onAdd} busy={busy} />;
+  }
   return null;
 }
 
@@ -116,6 +136,9 @@ export function Conversation<UI_MESSAGE extends UIMessage>({
   thinkingAvailable = true,
   disabled = false,
   notice,
+  searchState,
+  onAddOption,
+  onNewChat,
 }: ConversationProps<UI_MESSAGE>) {
   const {
     messages,
@@ -125,36 +148,58 @@ export function Conversation<UI_MESSAGE extends UIMessage>({
     error,
     setMessages,
     clearError,
-  } = useChat<UI_MESSAGE>({ transport });
+  } = useChat<UI_MESSAGE>({ transport, onError: console.error });
   function newChat() {
     void stop();
     clearError();
     setMessages([]);
+    onNewChat?.();
   }
   const actionsSlot = useSyncExternalStore(
     subscribeNothing,
     findActionsSlot,
     findNoSlot,
   );
+  const streaming = status === "submitted" || status === "streaming";
   const newChatButton = (
     <Button
       type="button"
       variant="outline"
-      disabled={messages.length === 0 && !error}
+      data-testid="chat-new"
+      disabled={streaming || (messages.length === 0 && !error)}
       onClick={newChat}
     >
       <SquarePenIcon />
       New chat
     </Button>
   );
-  const streaming = status === "submitted" || status === "streaming";
+  // A click on a card answers like the agent does, without asking the model.
+  const addOption = onAddOption
+    ? (option: ProductOption) => {
+        const text = onAddOption(option);
+        setMessages((current) => [
+          ...current,
+          {
+            id: generateId(),
+            role: "assistant",
+            parts: [{ type: "text", text }],
+          } as UI_MESSAGE,
+        ]);
+      }
+    : undefined;
   const last = messages.at(-1);
   const waiting =
     streaming &&
     (last?.role !== "assistant" || !last.parts.some((part) => isVisible(part)));
 
   return (
-    <div className="flex size-full min-h-0 flex-col gap-4">
+    <div
+      data-testid="chat"
+      data-model-ready={!disabled}
+      data-busy={streaming}
+      data-search-state={searchState}
+      className="flex size-full min-h-0 flex-col gap-4"
+    >
       {actionsSlot ? (
         createPortal(newChatButton, actionsSlot)
       ) : (
@@ -174,23 +219,36 @@ export function Conversation<UI_MESSAGE extends UIMessage>({
               )}
               {messages.map((message, index) => {
                 const parts = message.parts.filter((part) => isVisible(part));
-                if (parts.length === 0) return null;
-                const isUser = message.role === "user";
                 const running = streaming && index === messages.length - 1;
+                // A finished answer with nothing to show still says something.
+                if (parts.length === 0 && (message.role === "user" || running))
+                  return null;
+                const isUser = message.role === "user";
                 return (
                   <MessageScrollerItem
                     key={message.id}
                     messageId={message.id}
                     scrollAnchor={isUser}
                   >
-                    <Message align={isUser ? "end" : "start"}>
+                    <Message
+                      align={isUser ? "end" : "start"}
+                      data-testid="chat-entry"
+                      data-role={message.role}
+                    >
                       <MessageContent>
+                        {parts.length === 0 && (
+                          <Bubble variant="muted">
+                            <BubbleContent>{replies.retry}</BubbleContent>
+                          </Bubble>
+                        )}
                         {parts.map((part, partIndex) => (
                           <MessagePart
                             key={partIndex}
                             part={part}
                             role={message.role}
                             running={running}
+                            busy={streaming}
+                            onAdd={addOption}
                           />
                         ))}
                       </MessageContent>
@@ -215,7 +273,7 @@ export function Conversation<UI_MESSAGE extends UIMessage>({
       </MessageScrollerProvider>
       {error && (
         <p role="alert" className="text-sm text-destructive">
-          {error.message}
+          {replies.failure}
         </p>
       )}
       {notice}

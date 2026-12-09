@@ -808,3 +808,37 @@ test("a typographic apostrophe in a gender quote is the same", () => {
     ).gender,
   ).toBe("male");
 });
+
+test("a shared session keeps the shown options for the agent of another model", async () => {
+  const { createShopSession } = await import("@/agent/agent");
+  const { trpc, queryClient } = createTestTRPCOptions();
+  vi.spyOn(queryClient, "fetchQuery").mockResolvedValue([jacket]);
+  const cart = {
+    lines: () => [],
+    add: () => {},
+    remove: () => {},
+    setQuantity: () => {},
+    clear: () => {},
+  };
+  const session = createShopSession(trpc, queryClient, cart);
+  const first = createShoppingAgent(
+    new MockLanguageModelV4(),
+    trpc,
+    queryClient,
+    cart,
+    session,
+  );
+  session.shown = toOptions([jacket], {});
+  const second = createShoppingAgent(
+    new MockLanguageModelV4(),
+    trpc,
+    queryClient,
+    cart,
+    session,
+  );
+
+  expect(session.shown).toHaveLength(1);
+  second.reset();
+  expect(session.shown).toHaveLength(0);
+  expect(first.agent).not.toBe(second.agent);
+});

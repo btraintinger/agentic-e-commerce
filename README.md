@@ -96,17 +96,17 @@ to the same prepared database (after `pnpm db:migrate`, `pnpm db:seed` and
 
 ## Layout
 
-| Path                                                        | What lives there                          |
-| ----------------------------------------------------------- | ----------------------------------------- |
-| [`src/app/`](src/app/)                                      | Next.js pages and the tRPC HTTP route     |
+| Path                                                        | What lives there                                                            |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------- |
+| [`src/app/`](src/app/)                                      | Next.js pages and the tRPC HTTP route                                       |
 | [`src/agent/`](src/agent/)                                  | Shopping agent and model setup ([agent](doc/agent.md), [chat](doc/chat.md)) |
-| [`src/server/api/`](src/server/api/)                        | tRPC router and procedures                |
-| [`src/server/catalog/`](src/server/catalog/)                | Product filters and queries               |
-| [`src/server/cart/`](src/server/cart/)                      | Cart validation and totals                |
-| [`src/server/db/`](src/server/db/)                          | Database connection and schema            |
-| [`drizzle/`](drizzle/) and [`scripts/seed/`](scripts/seed/) | Migrations and catalog seed               |
-| [`test/`](test/)                                            | Unit, HTTP handler, and integration tests |
-| [`doc/`](doc/)                                              | Development, API, testing, and Git guides |
+| [`src/server/api/`](src/server/api/)                        | tRPC router and procedures                                                  |
+| [`src/server/catalog/`](src/server/catalog/)                | Product filters and queries                                                 |
+| [`src/server/cart/`](src/server/cart/)                      | Cart validation and totals                                                  |
+| [`src/server/db/`](src/server/db/)                          | Database connection and schema                                              |
+| [`drizzle/`](drizzle/) and [`scripts/seed/`](scripts/seed/) | Migrations and catalog seed                                                 |
+| [`test/`](test/)                                            | Unit, HTTP handler, and integration tests                                   |
+| [`doc/`](doc/)                                              | Development, API, testing, and Git guides                                   |
 
 ---
 

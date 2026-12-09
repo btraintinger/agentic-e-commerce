@@ -12,6 +12,8 @@ import type { CartControls, CartLine } from "@/agent/types";
 
 interface CartContextValue extends CartControls {
   items: CartLine[];
+  /** The same controls, which never change, for code that outlives a render. */
+  controls: CartControls;
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -20,9 +22,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartLine[]>([]);
   const latest = useRef(items);
 
-  const value = useMemo<CartContextValue>(
+  // Every control reads and writes the latest cart through the ref, so an
+  // agent that keeps them sees the current cart.
+  const controls = useMemo<CartControls>(
     () => ({
-      items,
       lines: () => latest.current,
       add: (line) => {
         const exists = latest.current.some(
@@ -54,7 +57,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
         setItems(latest.current);
       },
     }),
-    [items],
+    [],
+  );
+  const value = useMemo<CartContextValue>(
+    () => ({ ...controls, items, controls }),
+    [controls, items],
   );
 
   return <CartContext value={value}>{children}</CartContext>;

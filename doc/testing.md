@@ -62,8 +62,9 @@ are described by name, category, brand, or tag, never by ID.
 
 ## Browser prompts
 
-`test/e2e/` replays a chat in Google Chrome with the real WebLLM and embedding
-models, checks the tool calls, and needs WebGPU and a database prepared by
+`test/e2e/` replays a chat in Google Chrome with the real chat model (the
+default of the model selector, or the choice saved in the test profile) and the
+embedding model, checks the tool calls, and needs WebGPU and a database prepared by
 `pnpm db:migrate`, `pnpm db:seed` and `pnpm db:embed`. It prints how many turns
 used the right tool and arguments. Run it with `pnpm test:prompts`, or
 `pnpm test:prompts:ui` for the Playwright UI. It does not run in CI.

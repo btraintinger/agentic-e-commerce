@@ -145,19 +145,26 @@ Only fill in values the user said. For anything else, reply: ${offTopic}`,
   return parts.join("\n\n");
 }
 
+/** The state of one chat: what was shown and searched, and the cart. */
+export function createShopSession(
+  trpc: TRPCOptionsProxy<AppRouter>,
+  queryClient: QueryClient,
+  cart: CartControls,
+): ShopSession {
+  return { trpc, queryClient, cart, shown: [], searches: [] };
+}
+
+/**
+ * The agent of a model. Pass the session to keep the shown options when the
+ * chat switches to another model.
+ */
 export function createShoppingAgent(
   model: LanguageModel,
   trpc: TRPCOptionsProxy<AppRouter>,
   queryClient: QueryClient,
   cart: CartControls,
+  session: ShopSession = createShopSession(trpc, queryClient, cart),
 ) {
-  const session: ShopSession = {
-    trpc,
-    queryClient,
-    cart,
-    shown: [],
-    searches: [],
-  };
   const agent = new ToolLoopAgent({
     model,
     tools: createShopTools(session),
