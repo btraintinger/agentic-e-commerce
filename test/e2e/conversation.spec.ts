@@ -1,5 +1,6 @@
 import { conversation, type Turn } from "./prompt-cases";
 import {
+  cartCount,
   expect,
   openChat,
   send,
@@ -7,29 +8,41 @@ import {
   type ToolCall,
 } from "./support/chat-driver";
 
-const hasInput = (call: ToolCall | null, { input = {} }: Turn) =>
-  Object.entries(input).every(([key, value]) => call?.input?.[key] === value);
+const matches = (call: ToolCall, { tool, input = {} }: Turn) =>
+  call.tool === tool &&
+  !call.error &&
+  Object.entries(input).every(([key, value]) => call.input?.[key] === value);
 
-test("the model picks the right tools", async ({ chatPage: page }) => {
+test("the model uses the tools and the cart ends right", async ({
+  chatPage: page,
+}) => {
   await openChat(page);
   let toolOk = 0;
-  let inputOk = 0;
+  let cartOk = 0;
+  let cartChecked = 0;
 
   for (const turn of conversation) {
     await test.step(turn.message, async () => {
-      const { reply, call } = await send(page, turn.message);
-      console.log(`> ${turn.message}\n  ${reply}\n  ${JSON.stringify(call)}`);
-      const rightTool = (call?.tool ?? null) === turn.tool;
+      const { reply, calls } = await send(page, turn.message);
+      console.log(`> ${turn.message}\n  ${reply}\n  ${JSON.stringify(calls)}`);
+      // The model may call more tools than needed; one fitting call is enough.
+      const rightTool =
+        turn.tool === null
+          ? calls.length === 0
+          : calls.some((call) => matches(call, turn));
       if (rightTool) toolOk++;
-      const rightInput = rightTool && !call?.error && hasInput(call, turn);
-      if (rightInput) inputOk++;
-      expect.soft(call?.tool ?? null, "tool").toBe(turn.tool);
-      expect.soft(rightInput, "arguments").toBe(true);
+      expect.soft(rightTool, "tool and arguments").toBe(true);
+
+      if (turn.cartCount !== undefined) {
+        cartChecked++;
+        const count = await cartCount(page);
+        if (count === turn.cartCount) cartOk++;
+        expect.soft(count, "items in the cart").toBe(turn.cartCount);
+      }
     });
   }
 
-  const total = conversation.length;
-  const summary = `${toolOk}/${total} right tool, ${inputOk}/${total} right tool and arguments`;
+  const summary = `${toolOk}/${conversation.length} right tool and arguments, ${cartOk}/${cartChecked} right carts`;
   console.log(summary);
   test.info().annotations.push({ type: "summary", description: summary });
 });
@@ -39,7 +52,12 @@ test("a card click fills the cart and New keeps it", async ({
 }) => {
   await openChat(page);
   await send(page, "Show me headphones");
-  await page.getByTestId("product-card").first().getByRole("button").click();
+  await page
+    .getByTestId("product-card")
+    .first()
+    .getByRole("button", { name: /^Add/ })
+    .first()
+    .click();
   await expect(page.getByTestId("cart-count")).toHaveText("1");
   await page.getByTestId("chat-new").click();
   await expect(page.getByTestId("chat-entry")).toHaveCount(0);
