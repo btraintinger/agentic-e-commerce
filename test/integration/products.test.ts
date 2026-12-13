@@ -11,7 +11,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("PostgreSQL products", () => {
   const api = client();
 
   it("lists products with variants and offers and looks up an uppercase product ID", async () => {
-    const products = await api.products.list.query();
+    const [products, vendors] = await Promise.all([
+      api.products.list.query(),
+      api.vendors.list.query(),
+    ]);
+    const vendorNames = new Map(vendors.map(({ id, name }) => [id, name]));
 
     expect(products).toHaveLength(201);
     const [product] = products;
@@ -22,11 +26,27 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("PostgreSQL products", () => {
     expect(z.uuid().safeParse(offer.id).success).toBe(true);
     expect(variant).not.toHaveProperty("productId");
     expect(offer.currency).toBe("EUR");
+    expect(offer.vendorName).toBe(vendorNames.get(offer.vendorId));
     expect(offer.deliveryDays.min).toBeTypeOf("number");
     expect(offer.deliveryDays.max).toBeTypeOf("number");
+    expect(offer).not.toHaveProperty("vendor");
     expect(offer).not.toHaveProperty("variantId");
     expect(offer).not.toHaveProperty("deliveryDaysMin");
     expect(offer).not.toHaveProperty("deliveryDaysMax");
+    for (const item of products) {
+      for (const itemVariant of item.variants) {
+        const expected = [...itemVariant.offers].sort(
+          (a, b) => a.price - b.price || a.id.localeCompare(b.id),
+        );
+        expect(itemVariant.offers).toEqual(expected);
+        for (const itemOffer of itemVariant.offers) {
+          expect(itemOffer.vendorName).toBe(
+            vendorNames.get(itemOffer.vendorId),
+          );
+          expect(itemOffer).not.toHaveProperty("vendor");
+        }
+      }
+    }
     await expect(
       api.products.byId.query({ id: product.id.toUpperCase() }),
     ).resolves.toEqual(product);

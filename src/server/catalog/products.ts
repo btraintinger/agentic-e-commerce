@@ -16,13 +16,16 @@ import {
   productEmbeddings,
   type products,
   variants,
+  type vendors,
 } from "@/server/db/schema";
 
 type ProductFilters = z.infer<typeof productFilters>;
 type SemanticQuery = NonNullable<ProductFilters["semantic"]>;
 type ProductColumns = typeof products;
 
-type OfferRow = Omit<typeof offers.$inferSelect, "variantId">;
+type OfferRow = Omit<typeof offers.$inferSelect, "variantId"> & {
+  vendor: Pick<typeof vendors.$inferSelect, "name">;
+};
 type VariantRow = Omit<typeof variants.$inferSelect, "productId"> & {
   offers: OfferRow[];
 };
@@ -138,10 +141,12 @@ function toOffer({
   deliveryDaysMin,
   deliveryDaysMax,
   freeShippingThreshold,
+  vendor,
   ...offer
 }: OfferRow) {
   return {
     ...offer,
+    vendorName: vendor.name,
     deliveryDays: { min: deliveryDaysMin, max: deliveryDaysMax },
     ...(freeShippingThreshold === null ? {} : { freeShippingThreshold }),
   };
@@ -183,7 +188,11 @@ export async function listProducts(
         columns: { productId: false },
         orderBy: { id: "asc" },
         with: {
-          offers: { columns: { variantId: false }, orderBy: { id: "asc" } },
+          offers: {
+            columns: { variantId: false },
+            orderBy: { price: "asc", id: "asc" },
+            with: { vendor: { columns: { name: true } } },
+          },
         },
       },
     },
