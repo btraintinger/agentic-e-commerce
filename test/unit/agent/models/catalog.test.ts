@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
   DEFAULT_MODEL_ID,
+  downloadRange,
   ENGINES,
   FAMILIES,
   findModel,
@@ -150,4 +151,29 @@ test("MiniCPM5 has a 1B build for wllama and a 2B build for WebLLM and wllama", 
   for (const build of sizes.flatMap((s) => s.builds)) {
     expect(build.thinking, build.id).toBe(true);
   }
+});
+
+describe("downloadRange", () => {
+  test("returns the single size when there is one build or equal sizes", () => {
+    const single = findSize("minicpm5-1b-gguf");
+    expect(single).toBeDefined();
+    expect(downloadRange(single!)).toBe("690 MB");
+    expect(
+      downloadRange({ builds: [{ size: "1.1 GB" }, { size: "1.1 GB" }] }),
+    ).toBe("1.1 GB");
+    expect(downloadRange({ builds: [] })).toBe("");
+  });
+
+  test("shares the unit when min and max use the same unit", () => {
+    expect(downloadRange(findSize("qwen3.5-0.8b-mlc")!)).toBe("450–650 MB");
+    expect(downloadRange(findSize("qwen3.5-4b-mlc")!)).toBe("2.4–3.1 GB");
+  });
+
+  test("keeps both units and sorts MB before GB when units differ", () => {
+    expect(
+      downloadRange({
+        builds: [{ size: "1.2 GB" }, { size: "800 MB" }, { size: "950 MB" }],
+      }),
+    ).toBe("800 MB–1.2 GB");
+  });
 });

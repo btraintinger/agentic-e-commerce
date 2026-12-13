@@ -1,7 +1,15 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { LanguageModel } from "ai";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Support } from "@/agent/models/support";
 import { Chat } from "@/components/chat/chat";
@@ -10,7 +18,7 @@ import { convertArrayToReadableStream, MockLanguageModelV4 } from "ai/test";
 type Open = {
   id: string;
   report: (progress: number, text: string) => void;
-  finish: () => void;
+  finish: (custom?: LanguageModel) => void;
   fail: (error: Error) => void;
 };
 
@@ -21,29 +29,33 @@ const model = vi.hoisted(() => ({
 }));
 const opens = () => model.opens as Open[];
 
-// The router's search model: tests settle its load by hand.
+// The search model: tests settle its load by hand.
 const intents = vi.hoisted(() => ({
   loads: [] as { resolve: () => void; reject: (error: Error) => void }[],
 }));
 
-vi.mock("@/agent/router", () => ({
-  loadIntents: () =>
-    new Promise<void>((resolve, reject) => {
-      intents.loads.push({ resolve, reject });
+vi.mock("@/catalog/embed-text", () => ({
+  embedCatalogText: () =>
+    new Promise<number[]>((resolve, reject) => {
+      intents.loads.push({ resolve: () => resolve([]), reject });
     }),
-  routeMessage: () => Promise.resolve([]),
 }));
 vi.mock("@/trpc/client", () => ({ useTRPC: () => ({}) }));
 vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({}) }));
-vi.mock("@/components/cart/cart-provider", () => {
+vi.mock("@/components/cart/cart-provider", async () => {
+  const { createNumbers } = await import("@/catalog/numbers");
   const controls = {
-    lines: () => [],
+    items: () => [],
     add: () => {},
     remove: () => {},
     setQuantity: () => {},
     clear: () => {},
   };
-  return { useCart: () => ({ items: [], controls, ...controls }) };
+  const numbers = createNumbers();
+  return {
+    useCartControls: () => controls,
+    useProductNumbers: () => numbers,
+  };
 });
 
 const FULL: Support = {
@@ -52,7 +64,7 @@ const FULL: Support = {
   wasm: true,
 };
 
-vi.mock("@/components/chat/use-support", () => ({
+vi.mock("@/components/chat/hooks/use-support", () => ({
   useSupport: () => model.support,
 }));
 
@@ -62,7 +74,7 @@ vi.mock("@/agent/models/session", () => ({
       model.opens.push({
         id,
         report,
-        finish: () => resolve(scriptedModel()),
+        finish: (custom?: LanguageModel) => resolve(custom ?? scriptedModel()),
         fail: reject,
       });
     }),
@@ -140,9 +152,9 @@ async function choose(
   await user.click(items.getByRole("menuitemradio", { name: item }));
 }
 
-async function finish(open: Open) {
+async function finish(open: Open, custom?: LanguageModel) {
   await act(() => {
-    open.finish();
+    open.finish(custom);
     return Promise.resolve();
   });
 }
@@ -439,6 +451,46 @@ test("picking a size loads it on the same engine, remembers it, and keeps the co
   expect(screen.getByRole("textbox", { name: "Message" })).toBeEnabled();
 });
 
+test("switching away from a ready model and back before the second model reports progress stays loading until the new load resolves", async () => {
+  const user = userEvent.setup();
+  localStorage.setItem("chat-model", "qwen3.5-2b-gguf");
+  render(<Chat />);
+  const input = screen.getByRole("textbox", { name: "Message" });
+  const chat = screen.getByTestId("chat");
+
+  await finish(opens()[0]);
+  expect(input).toBeEnabled();
+  expect(chat).toHaveAttribute("data-model-ready", "true");
+
+  await choose(user, "Model", /^4B 2.4–3.1 GB/);
+  expect(opens()[1]?.id).toBe("qwen3.5-4b-gguf");
+  expect(input).toBeDisabled();
+
+  await choose(user, "Model", /^2B 1.1–1.5 GB/);
+  expect(opens().map((open) => open.id)).toEqual([
+    "qwen3.5-2b-gguf",
+    "qwen3.5-4b-gguf",
+    "qwen3.5-2b-gguf",
+  ]);
+  expect(input).toBeDisabled();
+  expect(chat).toHaveAttribute("data-model-ready", "false");
+  expect(
+    screen.getByRole("progressbar", { name: "Model download" }),
+  ).toHaveAttribute("aria-valuenow", "0");
+
+  act(() => opens()[1]?.report(0.5, "Stale progress"));
+  await finish(opens()[1]);
+  expect(input).toBeDisabled();
+  expect(
+    screen.getByRole("progressbar", { name: "Model download" }),
+  ).toHaveAttribute("aria-valuenow", "0");
+
+  await finish(opens()[2]);
+  expect(input).toBeEnabled();
+  expect(chat).toHaveAttribute("data-model-ready", "true");
+  expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+});
+
 test("picking a size the current engine does not offer moves to the first engine that does", async () => {
   const user = userEvent.setup();
   localStorage.setItem("chat-model", "qwen3.5-2b-mlc");
@@ -673,4 +725,49 @@ test("the chat is marked ready and idle once the model loaded", async () => {
 
   expect(chat).toHaveAttribute("data-model-ready", "true");
   expect(chat).toHaveAttribute("data-busy", "false");
+});
+
+test("the thinking switch is disabled while a reply streams", async () => {
+  const user = userEvent.setup();
+  localStorage.setItem("chat-model", "qwen3.5-2b-mlc");
+  let release: (() => void) | undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const slowModel = new MockLanguageModelV4({
+    doStream: async () => {
+      await gate;
+      return {
+        stream: convertArrayToReadableStream([
+          { type: "stream-start" as const, warnings: [] },
+          { type: "text-start" as const, id: "t-1" },
+          { type: "text-delta" as const, id: "t-1", delta: "Done" },
+          { type: "text-end" as const, id: "t-1" },
+          {
+            type: "finish" as const,
+            finishReason: { unified: "stop" as const, raw: "stop" },
+            usage,
+          },
+        ]),
+      };
+    },
+  });
+  render(<Chat />);
+  await finish(opens()[0], slowModel);
+  const toggle = screen.getByRole("button", { name: "Thinking" });
+  expect(toggle).not.toHaveAttribute("aria-disabled", "true");
+
+  await user.type(screen.getByRole("textbox", { name: "Message" }), "Hello");
+  await user.click(screen.getByRole("button", { name: "Send" }));
+
+  expect(await screen.findByRole("button", { name: "Stop" })).toBeEnabled();
+  expect(toggle).toHaveAttribute("aria-disabled", "true");
+  await user.click(toggle);
+  expect(toggle).toHaveAttribute("aria-pressed", "false");
+
+  release?.();
+  expect(await screen.findByText("Done")).toBeInTheDocument();
+  await waitFor(() =>
+    expect(toggle).not.toHaveAttribute("aria-disabled", "true"),
+  );
 });

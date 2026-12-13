@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCatalog, groups } from "../../scripts/seed/catalog";
+import { buildCatalog, groups } from "../../../scripts/seed/catalog";
 import {
   describeProduct,
   featureRules,
@@ -9,7 +9,7 @@ import {
   priceTier,
   tierTags,
   type TagSource,
-} from "../../scripts/seed/tags";
+} from "../../../scripts/seed/tags";
 
 const catalog = buildCatalog();
 
