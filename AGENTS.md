@@ -22,21 +22,23 @@ CodeGraph when the index is absent.
 
 ## Project structure
 
-| Path                                           | What lives there                                |
-| ---------------------------------------------- | ----------------------------------------------- |
-| [`src/app/`](src/app/)                         | Next.js routes, including the tRPC HTTP handler |
-| [`src/agent/`](src/agent/)                     | Shopping agent: router, corrections, and tools  |
-| [`src/agent/models/`](src/agent/models/)       | Browser models: catalog, engines, thinking      |
-| [`src/catalog/`](src/catalog/)                 | Text embeddings for semantic search             |
-| [`src/components/chat/`](src/components/chat/) | Chat UI, tool calls, product cards              |
-| [`src/components/cart/`](src/components/cart/) | Cart state and side sheet                       |
-| [`src/components/ui/`](src/components/ui/)     | shadcn components                               |
-| [`src/server/api/`](src/server/api/)           | tRPC router and procedures                      |
-| [`src/server/catalog/`](src/server/catalog/)   | Catalog queries                                 |
-| [`src/server/cart/`](src/server/cart/)         | Cart calculations                               |
-| [`src/server/db/`](src/server/db/)             | Database schema and connections                 |
-| [`scripts/seed/`](scripts/seed/)               | Seed definitions                                |
-| [`drizzle/`](drizzle/)                         | Generated migrations                            |
+| Path                                                 | What lives there                                                |
+| ---------------------------------------------------- | --------------------------------------------------------------- |
+| [`src/app/`](src/app/)                               | Next.js routes, including the tRPC HTTP handler                 |
+| [`src/agent/`](src/agent/)                           | Shopping agent: tools, shop actions (`shop/`), views (`views/`) |
+| [`src/agent/models/`](src/agent/models/)             | Browser models: catalog, engines, thinking                      |
+| [`src/cart/`](src/cart/)                             | Cart store, quote helpers, stock rules, types                   |
+| [`src/catalog/`](src/catalog/)                       | Shared catalog types, product numbers, and text embeddings      |
+| [`src/components/chat/`](src/components/chat/)       | Chat UI, hooks (`hooks/`), and tool calls                       |
+| [`src/components/product/`](src/components/product/) | Product cards, variants, actions, and number badge              |
+| [`src/components/cart/`](src/components/cart/)       | Cart provider and side sheet                                    |
+| [`src/components/ui/`](src/components/ui/)           | shadcn components                                               |
+| [`src/server/api/`](src/server/api/)                 | tRPC router and procedures                                      |
+| [`src/server/catalog/`](src/server/catalog/)         | Catalog queries                                                 |
+| [`src/server/cart/`](src/server/cart/)               | Cart calculations                                               |
+| [`src/server/db/`](src/server/db/)                   | Database schema and connections                                 |
+| [`scripts/seed/`](scripts/seed/)                     | Seed definitions                                                |
+| [`drizzle/`](drizzle/)                               | Generated migrations                                            |
 
 ## Development and database
 
@@ -61,8 +63,6 @@ CodeGraph when the index is absent.
 - Use tRPC `NOT_FOUND` for unknown category, product, and vendor IDs in scoped
   and detail lookups. Keep voucher records private. Check a supplied code only
   in `cart.validate`.
-- Rate-limit `cart.validate` to five calls per minute per IP in each app
-  instance. Return tRPC `TOO_MANY_REQUESTS` when the limit is exceeded.
 
 ## Implementation and verification
 

@@ -111,39 +111,70 @@ never closes the block, is not handled: its text shows as reasoning.
 
 ## Agent and tools
 
-The agent is the shop agent of the [agent page](agent.md): router, corrections,
-and the tools `searchProducts`, `addToCart`, `removeFromCart`,
-`setCartQuantity`, and `clearCart`. One agent exists per loaded model, and the
-chat gives it the tRPC client, the query client, and the cart controls of
-`CartProvider`, which read the latest cart through a ref. Its examples are written
-as `tool_call` code fences, the format of `@browser-ai/web-llm` (see the
-[agent page](agent.md#examples)).
+The agent is the shop agent of the [agent page](agent.md): a short system
+prompt (enriched before each turn with live cart context by `prepareCall`), the
+whole chat as history, and the six tools `listCategories`, `searchProducts`,
+`addToCart`, `removeFromCart`, `clearCart`, and `viewCart`. One agent exists per
+loaded model; the shop (product numbers and actions) outlives it, so a model
+switch keeps the numbers. The shop gets the tRPC client, the query client, the
+cart controls, and the shared product number registry from `CartProvider`.
 
-A failed reply shows `replies.failure`, and the error goes to the console.
+A failed reply shows "Something went wrong", and the error goes to the console.
 
-The home page loads the router's search model (`loadIntents`) once, as soon as
-the browser check lets the chat start. Until it loads, the chat shows a quiet
+The home page preloads the embedding model of the search once, as soon as the
+browser check lets the chat start. Until it loads, the chat shows a quiet
 notice; if it fails, the notice says that only exact words are found, and
 searches fall back to text.
 
 ## Conversation and cart
 
-The tool reply is the answer: `ToolReply.text` shows in a message bubble, above
-a collapsible trace with the call's input and output as JSON. A search reply
-with `options` adds a list of product cards (number, name, variant, price, and
-an Add button). The button puts the option into the cart and appends the
-returned text as an assistant message; it is disabled while the chat is busy.
+The model writes the answer. Each tool call is a foldable line with the call's
+input and output as JSON; a call that returns `{ error }` shows as failed. A
+search adds a product card for each product, in full: number, name, brand,
+description, every variant, and every offer (in-stock offers first, cheapest
+first, followed by out-of-stock offers) with price, shipping, delivery days,
+stock, vendor, and its own Add button. Out-of-stock offers display an "Out of
+stock" badge with a disabled Add button, and variants or products with no
+in-stock offers show "Out of stock" in place of a price. Card Add buttons call
+`shop.addOffer(offerId)` synchronously (disabled while a reply streams or when
+out of stock) and cart sheet controls (more, fewer, remove, clear cart) mutate
+the cart store directly without injecting synthetic tool calls into the chat;
+the model sees the live cart on the next turn via `prepareCall`.
 The cart is a button with an item count in the page header, next to the theme
-toggle. It opens a side sheet with numbered lines (name, variant, unit price,
-quantity stepper, remove button), the subtotal, and a "Check total" button that
-calls `cart.validate` and shows shipping, the grand total, and issues.
-"New chat" forgets the shown options and searches, and keeps the cart.
+toggle. The count is the sum of the quantities in the local store. The sheet
+shows the cart as `cart.validate` quotes it: `useCartQuote`
+(`use-cart-quote.ts`) uses `cartQuoteOptions` (`src/cart/quote.ts`), a TanStack
+query keyed on the cart items that calls `cart.validate` with
+`{ offerId, quantity }` of every item, keeps the previous quote while a new one
+loads (`keepPreviousData`), and does not run for an empty cart. The sheet
+renders the response directly, one group per shipment under `vendorName` (with
+" · Warehouse n" when one vendor ships from several warehouses). A group shows
+the hint "Add €X more for free shipping" or "Free shipping" from
+`freeShippingMissing`, one row per item (reactive `#n` product badge from
+`CartProvider` when assigned, name, variant, unit price, line total, quantity
+stepper, remove button), and the shipping (when not free), package tax, and
+delivery days of the shipment. Below the groups are the totals (items, shipping
+with package tax, total) and the delivery estimate with the package count.
+
+The plus button stops at the `maxQuantity` of the item and the row then says
+"Max N". While a new quote loads, the old one stays visible and the steppers and
+remove buttons wait, because their limits may be out of date. Issues that name
+an offer (out of stock, unknown offer, invalid quantity) are shown as readable
+rows (product name, variant, and reason when known; server message otherwise)
+with a button that drops the item from the cart. The header shows a "Clear cart"
+button when non-empty. The first load shows a loading line and a failed request
+shows an error alert with a Retry button; there is no button to check the total
+and no call limit, since the sheet always shows the current quote.
+
+"New chat" resets the product numbers and keeps the cart. A reload keeps it
+too: the browser stores only the offer ids and quantities (see the [agent
+page](agent.md#cart)), and the sheet quotes them again when it opens.
 
 The end-to-end driver relies on these hooks: `data-testid` `chat` (with
 `data-model-ready`, `data-busy`, and `data-search-state`), `chat-input`,
 `chat-send`, `chat-entry` (with `data-role`), `chat-new`, `tool-call` (with the
-call as JSON in `data-call`), `product-card`, `cart-open`, `cart-count`, and
-`cart-line`.
+call as JSON in `data-call`), `product-card`, `cart-open`, `cart-count`,
+`cart-clear`, `cart-group`, `cart-line`, and `shipping-nudge`.
 
 [Model switching](../src/agent/models/session.ts) · [Engines](../src/agent/models/engines/) · [Agent](agent.md) ·
 [Chat UI](../src/components/chat/chat.tsx) · [Cart](../src/components/cart/cart-sheet.tsx)

@@ -25,6 +25,9 @@ with SuperJSON. An external frontend can call the endpoint from its server.
 - A product matches a price range when one offer satisfies both bounds. All
   money values use integer euro cents. `products.list` rejects a `minPrice`
   above `maxPrice` with `BAD_REQUEST`; equal bounds and a single bound are valid.
+  Each offer in `products.list`, `products.byId`, and `categories.products`
+  includes `vendorName`, and offers within each variant are ordered by `price`
+  ascending (tie-broken by `id`).
 - Read UUIDs from the catalog for product, vendor, category, and offer lookups.
   `products.byId`, `vendors.byId`, and `categories.products` return tRPC
   `NOT_FOUND` for unknown IDs. Every ID input, including the
@@ -66,7 +69,16 @@ shipment meets a free-shipping threshold. Austrian warehouses add a flat
 300-cent package tax per shipment. Voucher codes are checked only during cart
 validation and can discount eligible items.
 
-Each app instance allows five validation calls per IP in a fixed 60-second
-window. Additional calls return tRPC `TOO_MANY_REQUESTS`. Local HTTP requests
-use a shared loopback bucket. The counters live in process memory and reset at
-restart.
+Each shipment carries the `vendorName`. Each shipment item carries its
+`maxQuantity`, the most the cart may hold of the offer at its stock level. A
+shipment's `freeShippingMissing` is the number of cents still missing to the
+lowest free-shipping threshold of its offers; it is 0 when shipping is free and
+`null` when no offer has a threshold and shipping costs money. Duplicate
+`offerId` entries are merged case-insensitively (summing valid positive
+quantities) before stock and total calculations. Item issues (`OFFER_NOT_FOUND`,
+`INVALID_QUANTITY`, `OUT_OF_STOCK`) include the requested `quantity` (the merged
+total for `OUT_OF_STOCK`), and known-offer issues (`OUT_OF_STOCK`,
+`INVALID_QUANTITY`) include optional offer metadata (`productId`, `productName`,
+`variantName`, `vendorName`, `maxQuantity`) so clients can display and remove
+unavailable items without an extra lookup. The call is not rate-limited, so
+clients may quote the cart after every change.
