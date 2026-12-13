@@ -3,72 +3,92 @@
 import {
   createContext,
   useContext,
-  useMemo,
-  useRef,
+  useEffect,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
-import type { CartControls, CartLine } from "@/agent/types";
+import { useStore } from "zustand";
+import type { StateStorage } from "zustand/middleware";
+import { createNumbers, type Numbers } from "@/catalog/numbers";
+import {
+  cartControls,
+  createCartStore,
+  type CartState,
+  type CartStore,
+} from "@/cart/store";
+import type { CartControls } from "@/cart/types";
 
-interface CartContextValue extends CartControls {
-  items: CartLine[];
-  /** The same controls, which never change, for code that outlives a render. */
+interface CartContextValue {
+  store: CartStore;
+  /** Never change, for code that outlives a render. */
   controls: CartControls;
+  /** Shared product number registry between chat and cart sheet. */
+  numbers: Numbers;
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
 
-export function CartProvider({ children }: { children: ReactNode }) {
-  const [items, setItems] = useState<CartLine[]>([]);
-  const latest = useRef(items);
-
-  // Every control reads and writes the latest cart through the ref, so an
-  // agent that keeps them sees the current cart.
-  const controls = useMemo<CartControls>(
-    () => ({
-      lines: () => latest.current,
-      add: (line) => {
-        const exists = latest.current.some(
-          (item) => item.offerId === line.offerId,
-        );
-        latest.current = exists
-          ? latest.current.map((item) =>
-              item.offerId === line.offerId
-                ? { ...item, quantity: item.quantity + line.quantity }
-                : item,
-            )
-          : [...latest.current, line];
-        setItems(latest.current);
-      },
-      setQuantity: (offerId, quantity) => {
-        latest.current = latest.current.map((item) =>
-          item.offerId === offerId ? { ...item, quantity } : item,
-        );
-        setItems(latest.current);
-      },
-      clear: () => {
-        latest.current = [];
-        setItems(latest.current);
-      },
-      remove: (offerId) => {
-        latest.current = latest.current.filter(
-          (item) => item.offerId !== offerId,
-        );
-        setItems(latest.current);
-      },
-    }),
-    [],
-  );
-  const value = useMemo<CartContextValue>(
-    () => ({ ...controls, items, controls }),
-    [controls, items],
-  );
-
-  return <CartContext value={value}>{children}</CartContext>;
+interface CartProviderProps {
+  children: ReactNode;
+  /** Where the cart is kept; the local storage of the browser by default. */
+  storage?: StateStorage;
+  /** The key of the cart in the storage. */
+  storageName?: string;
 }
 
-export function useCart() {
+export function CartProvider({
+  children,
+  storage,
+  storageName,
+}: CartProviderProps) {
+  // The cart and product numbers of a visit belong to this provider, so no request or test shares them.
+  const [cart] = useState<CartContextValue>(() => {
+    const store = createCartStore({ storage, name: storageName });
+    return {
+      store,
+      controls: cartControls(store),
+      numbers: createNumbers(),
+    };
+  });
+
+  // The server and the first render of the browser show the empty cart.
+  useEffect(() => {
+    void cart.store.persist.rehydrate();
+  }, [cart.store]);
+
+  return <CartContext value={cart}>{children}</CartContext>;
+}
+
+function useCartContext() {
   const cart = useContext(CartContext);
-  if (!cart) throw new Error("useCart must be used inside CartProvider");
+  if (!cart) throw new Error("The cart hooks must be used inside CartProvider");
   return cart;
 }
+
+/** The controls of the cart; they never change. */
+export const useCartControls = () => useCartContext().controls;
+
+/** The shared product number registry; it never changes. */
+export const useProductNumbers = () => useCartContext().numbers;
+
+/** The current `#n` number of a product, updated reactively as products are numbered or reset. */
+export function useProductNumber(
+  productId: string | undefined,
+): number | undefined {
+  const numbers = useProductNumbers();
+  return useSyncExternalStore(
+    numbers.subscribe,
+    () => (productId ? numbers.find(productId) : undefined),
+    () => undefined,
+  );
+}
+
+/** What the component reads from the cart; it renders again only when that changes. */
+function useCart<T>(selector: (state: CartState) => T): T {
+  return useStore(useCartContext().store, selector);
+}
+
+export const useCartItems = () => useCart((state) => state.items);
+export const useCartCount = () =>
+  useCart((state) => state.items.reduce((sum, item) => sum + item.quantity, 0));

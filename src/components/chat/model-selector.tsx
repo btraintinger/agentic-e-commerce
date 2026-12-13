@@ -2,11 +2,12 @@
 
 import { ChevronDownIcon } from "lucide-react";
 import {
+  downloadRange,
   ENGINE_LABELS,
+  FAMILIES,
   findModel,
   findSize,
   modelSizes,
-  FAMILIES,
   type ModelOption,
   type ModelSize,
 } from "@/agent/models/catalog";
@@ -46,24 +47,125 @@ function describe(model: ModelOption) {
   return parts.join(" · ");
 }
 
-function megabytes(size: string) {
-  const [amount = "0", unit] = size.split(" ");
-  return Number(amount) * (unit === "GB" ? 1000 : 1);
-}
-
-/** The smallest to the largest download of the builds, such as `1.2–2.7 GB`. */
-function downloadRange({ builds }: ModelSize) {
-  const sorted = [...builds].sort(
-    (a, b) => megabytes(a.size) - megabytes(b.size),
-  );
-  const first = sorted[0]?.size ?? "";
-  const last = sorted.at(-1)?.size ?? "";
-  if (first === last) return first;
-  const [amount, unit] = first.split(" ");
-  return unit === last.split(" ")[1] ? `${amount}–${last}` : `${first}–${last}`;
-}
-
 const SIZES = modelSizes();
+
+function ModelMenu({
+  title,
+  current,
+  currentSize,
+  support,
+  disabled,
+  onModelChange,
+}: {
+  title: string;
+  current?: ModelOption;
+  currentSize?: ModelSize;
+  support?: Support;
+  disabled: boolean;
+  onModelChange?: (id: string) => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <InputGroupButton size="sm" aria-label="Model" disabled={disabled} />
+        }
+      >
+        {title}
+        <ChevronDownIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="max-h-96 min-w-56">
+        <DropdownMenuRadioGroup
+          value={currentSize?.key ?? ""}
+          onValueChange={(value: unknown) => {
+            const size = SIZES.find((candidate) => candidate.key === value);
+            if (size && current && support)
+              onModelChange?.(pickBuild(size, current.engine, support).id);
+          }}
+        >
+          {FAMILIES.map((family, index) => (
+            <DropdownMenuGroup key={family}>
+              {index > 0 && <DropdownMenuSeparator />}
+              <DropdownMenuLabel>{family}</DropdownMenuLabel>
+              {SIZES.filter((size) => size.family === family).map((size) => {
+                const reason = support && sizeUnsupportedReason(size, support);
+                return (
+                  <DropdownMenuRadioItem
+                    key={size.key}
+                    value={size.key}
+                    disabled={!support || reason !== undefined}
+                    closeOnClick
+                  >
+                    <div className="flex flex-col">
+                      <div>{`${size.params}B`}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {reason ?? downloadRange(size)}
+                      </div>
+                    </div>
+                  </DropdownMenuRadioItem>
+                );
+              })}
+            </DropdownMenuGroup>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function EngineMenu({
+  modelId,
+  current,
+  currentSize,
+  support,
+  disabled,
+  onModelChange,
+}: {
+  modelId?: string;
+  current?: ModelOption;
+  currentSize?: ModelSize;
+  support?: Support;
+  disabled: boolean;
+  onModelChange?: (id: string) => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <InputGroupButton size="sm" aria-label="Engine" disabled={disabled} />
+        }
+      >
+        {current ? ENGINE_LABELS[current.engine] : "Engine"}
+        <ChevronDownIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="min-w-56">
+        <DropdownMenuRadioGroup
+          value={modelId ?? ""}
+          onValueChange={(value: unknown) => {
+            if (typeof value === "string") onModelChange?.(value);
+          }}
+        >
+          {currentSize?.builds.map((build) => (
+            <DropdownMenuRadioItem
+              key={build.id}
+              value={build.id}
+              disabled={!support || !isSupported(build, support)}
+              closeOnClick
+            >
+              <div className="flex flex-col">
+                <div>{ENGINE_LABELS[build.engine]}</div>
+                <div className="text-xs text-muted-foreground">
+                  {(support && unsupportedReason(build, support)) ??
+                    describe(build)}
+                </div>
+              </div>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 
 export function ModelSelector({
   modelId,
@@ -79,95 +181,22 @@ export function ModelSelector({
 
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <InputGroupButton
-              size="sm"
-              aria-label="Model"
-              disabled={disabled || !selectable}
-            />
-          }
-        >
-          {title}
-          <ChevronDownIcon />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="max-h-96 min-w-56">
-          <DropdownMenuRadioGroup
-            value={currentSize?.key ?? ""}
-            onValueChange={(value: unknown) => {
-              const size = SIZES.find((candidate) => candidate.key === value);
-              if (size && current && support)
-                onModelChange?.(pickBuild(size, current.engine, support).id);
-            }}
-          >
-            {FAMILIES.map((family, index) => (
-              <DropdownMenuGroup key={family}>
-                {index > 0 && <DropdownMenuSeparator />}
-                <DropdownMenuLabel>{family}</DropdownMenuLabel>
-                {SIZES.filter((size) => size.family === family).map((size) => {
-                  const reason =
-                    support && sizeUnsupportedReason(size, support);
-                  return (
-                    <DropdownMenuRadioItem
-                      key={size.key}
-                      value={size.key}
-                      disabled={!support || reason !== undefined}
-                      closeOnClick
-                    >
-                      <div className="flex flex-col">
-                        <div>{`${size.params}B`}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {reason ?? downloadRange(size)}
-                        </div>
-                      </div>
-                    </DropdownMenuRadioItem>
-                  );
-                })}
-              </DropdownMenuGroup>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <InputGroupButton
-              size="sm"
-              aria-label="Engine"
-              disabled={disabled || !selectable || !currentSize}
-            />
-          }
-        >
-          {current ? ENGINE_LABELS[current.engine] : "Engine"}
-          <ChevronDownIcon />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="min-w-56">
-          <DropdownMenuRadioGroup
-            value={modelId ?? ""}
-            onValueChange={(value: unknown) => {
-              if (typeof value === "string") onModelChange?.(value);
-            }}
-          >
-            {currentSize?.builds.map((build) => (
-              <DropdownMenuRadioItem
-                key={build.id}
-                value={build.id}
-                disabled={!support || !isSupported(build, support)}
-                closeOnClick
-              >
-                <div className="flex flex-col">
-                  <div>{ENGINE_LABELS[build.engine]}</div>
-                  <div className="text-xs text-muted-foreground">
-                    {(support && unsupportedReason(build, support)) ??
-                      describe(build)}
-                  </div>
-                </div>
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <ModelMenu
+        title={title}
+        current={current}
+        currentSize={currentSize}
+        support={support}
+        disabled={Boolean(disabled) || !selectable}
+        onModelChange={onModelChange}
+      />
+      <EngineMenu
+        modelId={modelId}
+        current={current}
+        currentSize={currentSize}
+        support={support}
+        disabled={Boolean(disabled) || !selectable || !currentSize}
+        onModelChange={onModelChange}
+      />
     </>
   );
 }
