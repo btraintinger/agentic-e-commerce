@@ -304,3 +304,24 @@ export function modelSizes(): readonly ModelSize[] {
 export function findSize(id: string): ModelSize | undefined {
   return SIZES.find((size) => size.builds.some((build) => build.id === id));
 }
+
+function megabytes(size: string) {
+  const [amount = "0", unit] = size.split(" ");
+  return Number(amount) * (unit === "GB" ? 1000 : 1);
+}
+
+/** The smallest to the largest download of the builds, such as `1.2–2.7 GB`. */
+export function downloadRange({
+  builds,
+}: {
+  builds: readonly Pick<ModelOption, "size">[];
+}): string {
+  const sorted = [...builds].sort(
+    (a, b) => megabytes(a.size) - megabytes(b.size),
+  );
+  const first = sorted[0]?.size ?? "";
+  const last = sorted.at(-1)?.size ?? "";
+  if (first === last) return first;
+  const [amount, unit] = first.split(" ");
+  return unit === last.split(" ")[1] ? `${amount}–${last}` : `${first}–${last}`;
+}
