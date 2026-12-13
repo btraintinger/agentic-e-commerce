@@ -3,12 +3,9 @@
 import type { DynamicToolUIPart, ToolUIPart } from "ai";
 import { getToolName } from "ai";
 import { WrenchIcon } from "lucide-react";
-import { replies } from "@/agent/replies";
-import type { ProductOption, ToolReply } from "@/agent/types";
+import { isProductView, isShopError, type ProductView } from "@/agent/views";
 import { JsonBlock } from "@/components/chat/json-block";
-import { Markdown } from "@/components/chat/markdown";
-import { ProductList } from "@/components/chat/product-card";
-import { Bubble, BubbleContent } from "@/components/ui/bubble";
+import { ProductList } from "@/components/product/product-card";
 import {
   Trace,
   TraceCollapsible,
@@ -25,31 +22,19 @@ type ToolCallProps = {
   part: ToolPart;
   /** The turn is still running, so a call without a result is in progress. */
   running: boolean;
-  /** Called when the user adds an option from a card. */
-  onAdd?: (option: ProductOption) => void;
-  /** The chat is busy, so a card cannot add yet. */
-  busy?: boolean;
 };
 
-/** What the shop tools return; any other tool output is shown only as JSON. */
-function isToolReply(output: unknown): output is ToolReply {
-  return (
-    typeof output === "object" &&
-    output !== null &&
-    "text" in output &&
-    typeof output.text === "string" &&
-    "input" in output
-  );
-}
-
-function Answer({ text }: { text: string }) {
-  return (
-    <Bubble variant="muted">
-      <BubbleContent>
-        <Markdown>{text}</Markdown>
-      </BubbleContent>
-    </Bubble>
-  );
+/** The valid products of a search result; any other output has none. */
+function foundProducts(name: string, output: unknown): ProductView[] {
+  if (
+    name !== "searchProducts" ||
+    typeof output !== "object" ||
+    output === null ||
+    !("products" in output) ||
+    !Array.isArray(output.products)
+  )
+    return [];
+  return output.products.filter(isProductView);
 }
 
 function ToolLine({
@@ -69,12 +54,7 @@ function ToolLine({
   );
 }
 
-export function ToolCall({
-  part,
-  running,
-  onAdd,
-  busy = false,
-}: ToolCallProps) {
+export function ToolCall({ part, running }: ToolCallProps) {
   const name = getToolName(part);
 
   if (
@@ -101,51 +81,41 @@ export function ToolCall({
 
   if (part.state === "output-available" || part.state === "output-error") {
     const failed = part.state === "output-error";
-    const reply = !failed && isToolReply(part.output) ? part.output : undefined;
-    // The input after the values of the message replaced the model's.
-    const input = reply ? reply.input : part.input;
-    const output = reply
-      ? {
-          text: reply.text,
-          ...(reply.options ? { options: reply.options } : {}),
-        }
-      : part.output;
+    // A tool reports a wrong request as { error }, so the model can retry.
+    const error = failed
+      ? part.errorText
+      : isShopError(part.output)
+        ? part.output.error
+        : undefined;
+    const products = failed ? [] : foundProducts(name, part.output);
     return (
       <>
         <Trace
           data-testid="tool-call"
           data-call={JSON.stringify({
             tool: name,
-            input,
-            ...(failed ? { error: part.errorText } : {}),
+            input: part.input,
+            ...(error === undefined ? {} : { error }),
           })}
         >
           <TraceCollapsible>
             <TraceCollapsibleTrigger>
               <ToolLine
                 title={`${failed ? "Failed to run" : "Ran"} ${name}`}
-                status={failed ? "error" : undefined}
+                status={error === undefined ? undefined : "error"}
               />
             </TraceCollapsibleTrigger>
             <TraceCollapsibleContent className="flex flex-col gap-2">
-              <JsonBlock title="Input" value={input} />
+              <JsonBlock title="Input" value={part.input} />
               {failed ? (
                 <JsonBlock title="Error" value={part.errorText} plain />
               ) : (
-                <JsonBlock title="Output" value={output} />
+                <JsonBlock title="Output" value={part.output} />
               )}
             </TraceCollapsibleContent>
           </TraceCollapsible>
         </Trace>
-        {failed && <Answer text={replies.retry} />}
-        {reply && <Answer text={reply.text} />}
-        {reply?.options && (
-          <ProductList
-            options={reply.options}
-            disabled={busy || !onAdd}
-            onAdd={(option) => onAdd?.(option)}
-          />
-        )}
+        {products.length > 0 && <ProductList products={products} />}
       </>
     );
   }

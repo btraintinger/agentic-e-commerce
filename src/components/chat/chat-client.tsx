@@ -17,9 +17,12 @@ if (typeof window !== "undefined") {
   );
 }
 
-const Chat = dynamic(() => import("./chat").then((module) => module.Chat), {
-  ssr: false,
-});
+const Chat = dynamic(
+  () => import("@/components/chat/chat").then((module) => module.Chat),
+  {
+    ssr: false,
+  },
+);
 
 export function ChatClient() {
   return <Chat />;

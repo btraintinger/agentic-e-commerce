@@ -1,176 +1,179 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
+import { ShoppingCartIcon, TruckIcon } from "lucide-react";
+import type { ValidateResponse } from "@/cart/types";
+import { CartIssueRow, CartLineRow } from "@/components/cart/cart-line";
 import {
-  MinusIcon,
-  PlusIcon,
-  ShoppingCartIcon,
-  Trash2Icon,
-} from "lucide-react";
-import type { CartLine } from "@/agent/types";
-import { useCart } from "@/components/cart/cart-provider";
-import { formatCents } from "@/components/format";
+  useCartControls,
+  useCartCount,
+  useCartItems,
+} from "@/components/cart/cart-provider";
+import { Summary } from "@/components/cart/cart-summary";
+import { useCartQuote } from "@/components/cart/use-cart-quote";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { Spinner } from "@/components/ui/spinner";
 import {
   Sheet,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { useTRPC } from "@/trpc/client";
+import { Spinner } from "@/components/ui/spinner";
+import { formatCents, formatDays, plural } from "@/lib/format";
 
-const countItems = (items: CartLine[]) =>
-  items.reduce((sum, item) => sum + item.quantity, 0);
+/** A vendor with several warehouses ships several packages: tell them apart. */
+function headings(shipments: ValidateResponse["shipments"]) {
+  return shipments.map((shipment) => {
+    const same = shipments.filter(
+      ({ vendorId }) => vendorId === shipment.vendorId,
+    );
+    return same.length > 1
+      ? `${shipment.vendorName} · Warehouse ${same.indexOf(shipment) + 1}`
+      : shipment.vendorName;
+  });
+}
 
-function CartLineRow({ item }: { item: CartLine }) {
-  const { remove, setQuantity } = useCart();
+function ShippingNudge({ missing }: { missing: number | null }) {
+  if (missing === null) return null;
   return (
-    <li data-testid="cart-line" className="min-w-0">
-      <Card size="sm">
-        <CardHeader>
-          <CardTitle className="truncate">{item.name}</CardTitle>
-          <CardDescription className="truncate">
-            {item.variantName} · {formatCents(item.price)}
-          </CardDescription>
-          <CardAction>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label={`Remove ${item.name}`}
-              onClick={() => remove(item.offerId)}
-            >
-              <Trash2Icon />
-            </Button>
-          </CardAction>
-        </CardHeader>
-        <CardContent className="flex items-center justify-between gap-2">
-          <div
-            role="group"
-            aria-label={`Quantity of ${item.name}`}
-            className="flex items-center gap-1"
-          >
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              aria-label={`Fewer ${item.name}`}
-              disabled={item.quantity <= 1}
-              onClick={() => setQuantity(item.offerId, item.quantity - 1)}
-            >
-              <MinusIcon />
-            </Button>
-            <span
-              aria-live="polite"
-              className="min-w-6 text-center text-sm tabular-nums"
-            >
-              {item.quantity}
-            </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              aria-label={`More ${item.name}`}
-              onClick={() => setQuantity(item.offerId, item.quantity + 1)}
-            >
-              <PlusIcon />
-            </Button>
-          </div>
-          <span className="text-sm font-medium tabular-nums">
-            {formatCents(item.price * item.quantity)}
-          </span>
-        </CardContent>
-      </Card>
-    </li>
+    <p
+      data-testid="shipping-nudge"
+      className="flex items-center gap-1 text-xs text-muted-foreground"
+    >
+      <TruckIcon className="size-3.5" aria-hidden="true" />
+      {missing === 0
+        ? "Free shipping"
+        : `Add ${formatCents(missing)} more for free shipping`}
+    </p>
   );
 }
 
-function Totals() {
-  const trpc = useTRPC();
-  const { items } = useCart();
-  const validate = useMutation(trpc.cart.validate.mutationOptions());
-  const request = {
-    items: items.map(({ offerId, quantity }) => ({ offerId, quantity })),
-  };
-  // The result belongs to the cart it was checked for.
-  const result =
-    JSON.stringify(validate.variables) === JSON.stringify(request)
-      ? validate.data
-      : undefined;
-  const subtotal = items.reduce(
-    (sum, item) => sum + item.price * item.quantity,
-    0,
+function ShipmentCosts({
+  shipment,
+}: {
+  shipment: ValidateResponse["shipments"][number];
+}) {
+  const fees = [
+    shipment.shippingCost > 0 &&
+      `${formatCents(shipment.shippingCost)} shipping`,
+    shipment.packageTax > 0 &&
+      `${formatCents(shipment.packageTax)} package tax`,
+  ]
+    .filter(Boolean)
+    .join(" + ");
+  const delivery = formatDays(
+    shipment.deliveryDays.min,
+    shipment.deliveryDays.max,
   );
+  return (
+    <p className="text-xs text-muted-foreground">
+      {[fees, delivery].filter(Boolean).join(" · ")}
+    </p>
+  );
+}
+
+function CartBody() {
+  const items = useCartItems();
+  const controls = useCartControls();
+  const { data, error, isError, isFetching, isPlaceholderData, refetch } =
+    useCartQuote();
+  const shipments = data?.shipments ?? [];
+  const names = headings(shipments);
+  const problems = (data?.issues ?? []).filter(({ offerId }) => offerId);
+
+  if (items.length === 0) return null;
+  if (!data && !isError)
+    return (
+      <p
+        role="status"
+        className="flex items-center gap-2 text-sm text-muted-foreground"
+      >
+        <Spinner /> Calculating the cart…
+      </p>
+    );
 
   return (
-    <>
-      <div className="flex items-center justify-between text-sm">
-        <span className="text-muted-foreground">Subtotal</span>
-        <span className="font-medium tabular-nums">
-          {formatCents(subtotal)}
-        </span>
-      </div>
-      <Button
-        type="button"
-        variant="outline"
-        disabled={items.length === 0 || validate.isPending}
-        onClick={() => validate.mutate(request)}
-      >
-        {validate.isPending && <Spinner />}
-        {validate.isPending ? "Checking…" : "Check total"}
-      </Button>
-      {validate.error && (
+    <div
+      aria-busy={isPlaceholderData}
+      className="flex flex-col gap-4"
+      data-testid="cart-quote"
+    >
+      {isError && (
         <Alert variant="destructive">
-          <AlertDescription>{validate.error.message}</AlertDescription>
+          <AlertDescription className="flex items-center justify-between gap-2">
+            <span>The cart could not be calculated: {error.message}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isFetching}
+              onClick={() => void refetch()}
+            >
+              Retry
+            </Button>
+          </AlertDescription>
         </Alert>
       )}
-      {result && (
-        <div className="flex flex-col gap-1 text-sm" aria-live="polite">
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">Shipping</span>
-            <span className="tabular-nums">
-              {formatCents(result.totals.shipping)}
-            </span>
-          </div>
-          <div className="flex justify-between font-semibold">
-            <span>Total</span>
-            <span className="tabular-nums">
-              {formatCents(result.totals.grand)}
-            </span>
-          </div>
-          {result.issues.map((issue) => (
-            <Alert
-              key={issue.code + (issue.offerId ?? "")}
-              variant="destructive"
-            >
-              <AlertDescription>{issue.message}</AlertDescription>
-            </Alert>
+      {problems.length > 0 && (
+        <ul aria-label="Unavailable items" className="flex flex-col gap-2">
+          {problems.map((issue) => (
+            <CartIssueRow
+              key={issue.offerId}
+              issue={issue}
+              disabled={isPlaceholderData}
+              onRemove={() => issue.offerId && controls.remove(issue.offerId)}
+            />
           ))}
-        </div>
+        </ul>
       )}
-    </>
+      {shipments.length > 0 && (
+        <ul aria-label="Cart items" className="flex flex-col gap-4">
+          {shipments.map((shipment, index) => (
+            <li
+              key={`${shipment.vendorId}-${shipment.warehouseId}`}
+              data-testid="cart-group"
+              className="flex min-w-0 flex-col gap-2"
+            >
+              <div className="flex flex-col gap-0.5">
+                <h3 className="text-sm font-medium">{names[index]}</h3>
+                <ShippingNudge missing={shipment.freeShippingMissing} />
+              </div>
+              <ol className="flex flex-col gap-2">
+                {shipment.items.map((item) => (
+                  <CartLineRow
+                    key={item.offerId}
+                    item={item}
+                    disabled={isPlaceholderData}
+                    onChangeQuantity={(quantity) =>
+                      controls.setQuantity(item.offerId, quantity)
+                    }
+                  />
+                ))}
+              </ol>
+              <ShipmentCosts shipment={shipment} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {data && (
+        <>
+          <Separator />
+          <Summary quote={data} />
+        </>
+      )}
+    </div>
   );
 }
 
 /** The cart button of the page header; it opens the cart in a side sheet. */
 export function CartSheet() {
-  const { items } = useCart();
-  const count = countItems(items);
+  const count = useCartCount();
+  const controls = useCartControls();
+
   return (
     <Sheet>
       <SheetTrigger
@@ -198,25 +201,28 @@ export function CartSheet() {
       <SheetContent className="w-full data-[side=right]:w-full">
         <SheetHeader>
           <SheetTitle>Cart</SheetTitle>
-          <SheetDescription>
-            {count === 0
-              ? "Your cart is empty."
-              : `${count} ${count === 1 ? "item" : "items"} in your cart.`}
-          </SheetDescription>
+          <div className="flex items-center justify-between gap-2">
+            <SheetDescription>
+              {count === 0
+                ? "Your cart is empty."
+                : `${plural(count, "item")} in your cart.`}
+            </SheetDescription>
+            {count > 0 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                data-testid="cart-clear"
+                onClick={controls.clear}
+              >
+                Clear cart
+              </Button>
+            )}
+          </div>
         </SheetHeader>
-        <div className="min-h-0 flex-1 scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent overflow-y-auto px-4">
-          {items.length > 0 && (
-            <ol aria-label="Cart items" className="flex flex-col gap-2">
-              {items.map((item) => (
-                <CartLineRow key={item.offerId} item={item} />
-              ))}
-            </ol>
-          )}
+        <div className="flex min-h-0 flex-1 scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent flex-col gap-4 overflow-y-auto px-4 pb-4">
+          <CartBody />
         </div>
-        <Separator />
-        <SheetFooter>
-          <Totals />
-        </SheetFooter>
       </SheetContent>
     </Sheet>
   );
