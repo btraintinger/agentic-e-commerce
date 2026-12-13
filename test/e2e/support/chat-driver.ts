@@ -23,9 +23,11 @@ export const test = base.extend<object, { chatPage: Page }>({
 
 export { expect };
 
-/** Opens the shop and waits until both models are downloaded and warmed up. */
+/** Opens the shop with a clean cart and waits until both models are ready. */
 export async function openChat(page: Page) {
   await page.goto("/");
+  await page.evaluate(() => localStorage.removeItem("webshop.cart"));
+  await page.reload();
   const chat = page.getByTestId("chat");
   const timeout = 5 * 60_000;
   await expect(chat).toHaveAttribute("data-model-ready", "true", { timeout });
@@ -39,12 +41,20 @@ export interface ToolCall {
 }
 
 export interface ChatTurn {
+  /** The last text of the answer. */
   reply: string;
-  /** The tool call of the answer, or null if the model only replied. */
-  call: ToolCall | null;
+  /** Every tool call of the answer, in order; empty if the model only replied. */
+  calls: ToolCall[];
 }
 
-/** Sends one message and returns the reply and the tool call. */
+/** How many items the cart holds, from the badge of the cart button. */
+export async function cartCount(page: Page): Promise<number> {
+  const badge = page.getByTestId("cart-count");
+  if ((await badge.count()) === 0) return 0;
+  return Number((await badge.textContent()) ?? 0);
+}
+
+/** Sends one message and returns the reply and the tool calls. */
 export async function send(page: Page, message: string): Promise<ChatTurn> {
   const answers = page.locator(
     '[data-testid="chat-entry"][data-role="assistant"]',
@@ -58,9 +68,12 @@ export async function send(page: Page, message: string): Promise<ChatTurn> {
   });
 
   const answer = answers.nth(before);
-  const reply = (await answer.locator("p").first().textContent())?.trim() ?? "";
-  const pre = answer.getByTestId("tool-call");
-  if ((await pre.count()) === 0) return { reply, call: null };
-  const raw = (await pre.first().getAttribute("data-call")) ?? "";
-  return { reply, call: JSON.parse(raw) as ToolCall };
+  const replies = await answer.locator("p").allTextContents();
+  const reply = replies.at(-1)?.trim() ?? "";
+  const raw = await answer
+    .getByTestId("tool-call")
+    .evaluateAll((elements) =>
+      elements.map((element) => element.getAttribute("data-call") ?? ""),
+    );
+  return { reply, calls: raw.map((call) => JSON.parse(call) as ToolCall) };
 }
