@@ -9,6 +9,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("PostgreSQL cart", () => {
   it("validates an uppercase offer ID and returns joined shipment details and totals", async () => {
     const listed = await api.products.list.query({ q: "ThinkPad X1" });
     const warehouses = await api.warehouses.list.query();
+    const vendors = await api.vendors.list.query();
     const austrianIds = new Set(
       warehouses.filter(({ country }) => country === "AT").map(({ id }) => id),
     );
@@ -39,6 +40,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("PostgreSQL cart", () => {
       shipments: [
         {
           vendorId: offer.vendorId,
+          vendorName: vendors.find(({ id }) => id === offer.vendorId)?.name,
           warehouseId: offer.warehouseId,
           items: [
             {
@@ -50,10 +52,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("PostgreSQL cart", () => {
               quantity: 1,
               unitPrice: offer.price,
               lineTotal: offer.price,
+              maxQuantity: 9999,
             },
           ],
           itemsSubtotal: offer.price,
           shippingCost,
+          freeShippingMissing:
+            shippingCost === 0
+              ? 0
+              : (offer.freeShippingThreshold ?? null) === null
+                ? null
+                : (offer.freeShippingThreshold as number) - offer.price,
           packageTax: 300,
           deliveryDays: offer.deliveryDays,
         },
@@ -76,17 +85,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("PostgreSQL cart", () => {
     const missing = "00000000-0000-4000-8000-000000000000";
     const result = await api.cart.validate.mutate({
       items: [
-        { offerId: "unknown-offer", quantity: 1 },
+        { offerId: "unknown-offer", quantity: 2 },
         { offerId: missing, quantity: 1 },
-        { offerId: unavailable.id, quantity: 1 },
+        { offerId: unavailable.id, quantity: 3 },
       ],
     });
     expect(result).toMatchObject({
       valid: false,
       issues: [
-        { code: "OFFER_NOT_FOUND", offerId: "unknown-offer" },
-        { code: "OFFER_NOT_FOUND", offerId: missing },
-        { code: "OUT_OF_STOCK", offerId: unavailable.id },
+        { code: "OFFER_NOT_FOUND", offerId: "unknown-offer", quantity: 2 },
+        { code: "OFFER_NOT_FOUND", offerId: missing, quantity: 1 },
+        { code: "OUT_OF_STOCK", offerId: unavailable.id, quantity: 3 },
       ],
       shipments: [],
       totals: { items: 0, shipping: 0, discount: 0, grand: 0 },

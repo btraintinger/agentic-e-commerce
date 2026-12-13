@@ -6,20 +6,16 @@ import {
   offers,
   products,
   variants,
+  vendors,
   vouchers,
   warehouses,
 } from "@/server/db/schema";
-import { enforceCartRateLimit } from "@/server/api/rate-limit";
 import { createTRPCRouter, publicProcedure } from "@/server/api/trpc";
 
 const uuid = z.uuid();
-const rateLimitedProcedure = publicProcedure.use(({ ctx, next }) => {
-  enforceCartRateLimit(ctx.headers);
-  return next();
-});
 
 export const cartRouter = createTRPCRouter({
-  validate: rateLimitedProcedure
+  validate: publicProcedure
     .input(cartInput)
     .mutation(async ({ ctx, input }) => {
       const offerIds = [
@@ -42,11 +38,13 @@ export const cartRouter = createTRPCRouter({
                 variantId: variants.id,
                 variantName: variants.name,
                 packageTax: warehouses.packageTax,
+                vendorName: vendors.name,
               })
               .from(offers)
               .innerJoin(variants, eq(offers.variantId, variants.id))
               .innerJoin(products, eq(variants.productId, products.id))
               .innerJoin(warehouses, eq(offers.warehouseId, warehouses.id))
+              .innerJoin(vendors, eq(offers.vendorId, vendors.id))
               .where(inArray(offers.id, offerIds))
           : [],
         db && input.voucherCode
