@@ -174,7 +174,7 @@ A small language model invents values, confuses intents and can be manipulated b
 | FA-72 | The offer per variant follows a goal.                      | Default: cheapest in-stock offer; on request fastest delivery or fewest packages.                                                                    | Nice to have |
 | FA-73 | “Go to checkout” checks the cart via POST /validate.       | Shows packages per vendor and warehouse, shipping, package tax, delivery time, total; every problem (e.g. OUT_OF_STOCK) explained with a suggestion. | Nice to have |
 | FA-74 | Vouchers are redeemed via chat.                            | “Code STUDENT20” is checked via /validate; discount or reason for rejection (expired, minimum order value, wrong category).                          | Nice to have |
-| FA-75 | The rate limit of /validate is respected.                  | Called only at checkout or for a voucher; on HTTP 429 a note with the waiting time, no crash.                                                        | Nice to have |
+| FA-75 | The rate limit of /validate is respected.                  | Dropped: the backend no longer limits /validate; the cart is quoted after every change.                                                              | Dropped      |
 | FA-76 | Quantities match the stock.                                | More than available (LITTLE = 10) leads to a note and an alternative offer.                                                                          | Nice to have |
 
 ### Transparency and self-correction
@@ -208,6 +208,6 @@ A small language model invents values, confuses intents and can be manipulated b
 | The assessment computer has no WebGPU or too little graphics memory. | The model does not load and the demo fails. | Test early on the target device; llm2.5 1.5B as fallback; bring our own demo laptop.               |
 | First download of about 2.5 GB.                                      | Long wait during the presentation.          | Load the model beforehand; it stays in the browser cache.                                          |
 | More intents (FA-11) confuse the small model.                        | Accuracy in the test run drops.             | Run the test run before and after every extension; handle unambiguous cases with code recognition. |
-| Rate limit of POST /validate (5 per minute).                         | Tests and demo run into HTTP 429.           | Call it only at checkout; replace the call in tests.                                               |
+| Rate limit of POST /validate (5 per minute).                         | Dropped: the limit was removed.             | None needed; the cart is quoted after every change.                                                |
 | Dataset without season tags.                                         | Summer and winter outfits find too little.  | Mapping table season → items in code, with a test per term against the dataset.                    |
 | The base repository keeps evolving in the course.                    | Conflicts with our own /search extension.   | Keep /search in separate files; merge changes from the base repository regularly.                  |
