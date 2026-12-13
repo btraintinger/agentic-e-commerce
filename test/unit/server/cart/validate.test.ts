@@ -24,6 +24,7 @@ const laptop: CartOffer = {
   variantName: "16GB",
   categoryId: "electronics",
   packageTax: 300,
+  vendorName: "Campus Shop",
 };
 
 const mug: CartOffer = {
@@ -114,13 +115,15 @@ describe("validateCart", () => {
       oneLaptop,
     ]);
     expect(result.valid).toBe(false);
-    expect(result.issues.map((issue) => issue.code)).toEqual([
-      "OFFER_NOT_FOUND",
-      "INVALID_QUANTITY",
-      "INVALID_QUANTITY",
-      "OUT_OF_STOCK",
-      "OUT_OF_STOCK",
-    ]);
+    expect(result.issues.map(({ code, quantity }) => [code, quantity])).toEqual(
+      [
+        ["OFFER_NOT_FOUND", 1],
+        ["INVALID_QUANTITY", 1.5],
+        ["INVALID_QUANTITY", 0],
+        ["OUT_OF_STOCK", 11],
+        ["OUT_OF_STOCK", 1],
+      ],
+    );
     expect(result.totals).toEqual({
       items: 2500,
       shipping: 795,
@@ -217,6 +220,29 @@ describe("validateCart", () => {
     });
   });
 
+  it("reports vendor name, maximum quantity and the amount missing to free shipping", () => {
+    const result = validateCart(
+      { items: [oneLaptop, oneMug, oneBook] },
+      [laptop, mug, textbook],
+      undefined,
+      now,
+    );
+    const [linz, munich] = result.shipments;
+    expect(linz).toMatchObject({
+      vendorName: "Campus Shop",
+      itemsSubtotal: 3000,
+      freeShippingMissing: 2000,
+    });
+    expect(linz?.items.map((item) => item.maxQuantity)).toEqual([9999, 10]);
+    expect(munich?.freeShippingMissing).toBeNull();
+  });
+
+  it("reports no missing amount when shipping is free", () => {
+    const free = validate([{ ...oneLaptop, quantity: 2 }]);
+    expect(free.shipments[0]?.freeShippingMissing).toBe(0);
+    expect(validate([oneMug]).shipments[0]?.freeShippingMissing).toBe(0);
+  });
+
   it("multiplies shipping by quantity below the threshold", () => {
     const highThreshold = {
       ...laptop,
@@ -300,5 +326,55 @@ describe("validateCart", () => {
       categoryId: "merch",
     });
     expect(result).toMatchObject({ valid: true, totals: { discount: 50 } });
+  });
+
+  it("matches offers case-insensitively even when offer records have uppercase ids", () => {
+    const upper: CartOffer = {
+      ...laptop,
+      offer: { ...laptop.offer, id: "LAPTOP-UPPER" },
+    };
+    const result = validateCart(
+      { items: [{ offerId: "laptop-upper", quantity: 2 }] },
+      [upper],
+      undefined,
+      now,
+    );
+    expect(result.valid).toBe(true);
+    expect(result.shipments[0]?.items[0]).toMatchObject({
+      offerId: "laptop-upper",
+      quantity: 2,
+      lineTotal: 5000,
+    });
+  });
+
+  it("merges duplicate offer ids case-insensitively before checking stock and totals", () => {
+    const merged = validate([
+      { offerId: "laptop", quantity: 1 },
+      { offerId: "LAPTOP", quantity: 2 },
+    ]);
+    expect(merged.valid).toBe(true);
+    expect(merged.shipments[0]?.items).toHaveLength(1);
+    expect(merged.shipments[0]?.items[0]).toMatchObject({
+      offerId: "laptop",
+      quantity: 3,
+      lineTotal: 7500,
+    });
+
+    // Two lines of a LITTLE-stock offer (max 10) cannot bypass the stock cap.
+    const overStock = validate([
+      { offerId: "mug", quantity: 6 },
+      { offerId: "MUG", quantity: 5 },
+    ]);
+    expect(overStock.valid).toBe(false);
+    expect(overStock.shipments).toEqual([]);
+    expect(overStock.issues).toEqual([
+      expect.objectContaining({
+        code: "OUT_OF_STOCK",
+        offerId: "mug",
+        productId: "campus-mug",
+        quantity: 11,
+        maxQuantity: 10,
+      }),
+    ]);
   });
 });

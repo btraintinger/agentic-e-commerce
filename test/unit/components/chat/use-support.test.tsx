@@ -2,7 +2,7 @@
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { browserSupport } from "@/agent/models/support";
-import { useSupport } from "@/components/chat/use-support";
+import { useSupport } from "@/components/chat/hooks/use-support";
 
 afterEach(() => {
   cleanup();
