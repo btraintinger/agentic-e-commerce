@@ -110,6 +110,7 @@ test("renders a markdown table with the native table of Streamdown", () => {
 });
 
 const align = (cell: HTMLElement) => cell.style.textAlign;
+const numeric = (cell: HTMLElement) => cell.hasAttribute("data-numeric");
 
 test("keeps the explicit alignment of a markdown table column", () => {
   render(<Markdown>{"| A | B |\n|:-:|--:|\n| x | y |\n"}</Markdown>);
@@ -118,7 +119,16 @@ test("keeps the explicit alignment of a markdown table column", () => {
   expect(align(screen.getByRole("cell", { name: "y" }))).toBe("right");
 });
 
-test("right-aligns a column of numbers and prices, header included", () => {
+test("leaves a numeric column with explicit alignment alone", () => {
+  render(<Markdown>{"| A | N |\n|:-:|:-:|\n| x | 1 |\n| y | 2 |\n"}</Markdown>);
+
+  const cell = screen.getByRole("cell", { name: "1" });
+  expect(align(cell)).toBe("center");
+  expect(numeric(cell)).toBe(false);
+  expect(numeric(screen.getByRole("columnheader", { name: "N" }))).toBe(false);
+});
+
+test("marks a column of numbers and prices as numeric, header included", () => {
   render(
     <Markdown>
       {
@@ -127,12 +137,14 @@ test("right-aligns a column of numbers and prices, header included", () => {
     </Markdown>,
   );
 
-  expect(align(screen.getByRole("columnheader", { name: "Price" }))).toBe(
-    "right",
+  expect(numeric(screen.getByRole("columnheader", { name: "Price" }))).toBe(
+    true,
   );
-  expect(align(screen.getByRole("cell", { name: "€94.90" }))).toBe("right");
-  expect(align(screen.getByRole("columnheader", { name: "Name" }))).toBe("");
-  expect(align(screen.getByRole("cell", { name: "Shoe" }))).toBe("");
+  expect(numeric(screen.getByRole("cell", { name: "€94.90" }))).toBe(true);
+  expect(numeric(screen.getByRole("columnheader", { name: "Name" }))).toBe(
+    false,
+  );
+  expect(numeric(screen.getByRole("cell", { name: "Shoe" }))).toBe(false);
 });
 
 test("keeps a mixed column left-aligned", () => {
@@ -142,21 +154,28 @@ test("keeps a mixed column left-aligned", () => {
     </Markdown>,
   );
 
-  expect(align(screen.getByRole("cell", { name: "3" }))).toBe("");
+  expect(numeric(screen.getByRole("cell", { name: "3" }))).toBe(false);
 });
 
 test("lets only fully arrived rows decide while streaming", () => {
   const table = "| A | N |\n|---|---|\n| x | 1 |\n| y | 2–4 days |\n";
   const { rerender } = render(<Markdown streaming>{table}</Markdown>);
-  expect(align(screen.getByRole("cell", { name: "1" }))).toBe("right");
+  expect(numeric(screen.getByRole("cell", { name: "1" }))).toBe(true);
 
   rerender(<Markdown>{table}</Markdown>);
-  expect(align(screen.getByRole("cell", { name: "1" }))).toBe("");
+  expect(numeric(screen.getByRole("cell", { name: "1" }))).toBe(false);
 });
 
-test("keeps a wide table inside its horizontal scroll container", () => {
+test("shows a long, wide table in full inside one scroll container", () => {
+  const head = `| ${Array.from({ length: 8 }, (_, c) => `C${c}`).join(" | ")} |`;
+  const rule = `|${"---|".repeat(8)}`;
+  const rows = Array.from(
+    { length: 30 },
+    (_, r) =>
+      `| ${Array.from({ length: 8 }, (_, c) => `r${r}c${c}`).join(" | ")} |`,
+  );
   const { container } = render(
-    <Markdown>{"| A | B |\n|---|---|\n| 1 | 2 |\n"}</Markdown>,
+    <Markdown>{[head, rule, ...rows].join("\n")}</Markdown>,
   );
 
   const scroll = container.querySelector(
@@ -165,4 +184,6 @@ test("keeps a wide table inside its horizontal scroll container", () => {
   expect(scroll).toContainElement(
     container.querySelector("[data-streamdown=table]"),
   );
+  expect(scroll?.getAttribute("style") ?? "").not.toContain("max-height");
+  expect(container.querySelectorAll("tbody tr")).toHaveLength(30);
 });
