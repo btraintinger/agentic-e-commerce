@@ -131,7 +131,8 @@
   :is(
     [data-streamdown="table-header-cell"],
     [data-streamdown="table-cell"]
-  )[style*="text-align:right"] {
+  )[data-numeric] {
+  text-align: right;
   white-space: nowrap;
 }
 

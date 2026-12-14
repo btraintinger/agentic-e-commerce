@@ -44,15 +44,14 @@ function alignNumericColumns(table: Node, streaming: boolean) {
   // The last row may still be typing, so it must not decide a column.
   const decided = streaming ? body.slice(0, -1) : body;
   head.forEach((headCell, column) => {
-    if (headCell.properties?.style) return;
+    if (headCell.properties?.style || headCell.properties?.align) return;
     const values = decided
       .map((row) => (row[column] ? text(row[column]) : "").trim())
       .filter((value) => !EMPTY.test(value));
     if (!values.length || !values.every((value) => NUMERIC.test(value))) return;
     for (const row of [head, ...body]) {
       const cell = row[column];
-      if (cell)
-        cell.properties = { ...cell.properties, style: "text-align:right" };
+      if (cell) cell.properties = { ...cell.properties, dataNumeric: "" };
     }
   });
 }
