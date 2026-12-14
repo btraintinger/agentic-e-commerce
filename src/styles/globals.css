@@ -19,6 +19,12 @@
   border: 0;
   background: none;
 }
+.typeset-chat [data-streamdown="table-wrapper"]:first-child {
+  margin-block-start: 0;
+}
+.typeset-chat [data-streamdown="table-wrapper"]:last-child {
+  margin-block-end: 0;
+}
 .typeset-chat [data-streamdown="table-wrapper"] > div {
   overflow-x: auto;
   border: 1px solid var(--border);
