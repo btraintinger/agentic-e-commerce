@@ -30,24 +30,51 @@
   border: 1px solid var(--border);
   border-radius: calc(var(--radius) - 2px);
   /* Edge shadows that show only on the side with more content: the covers
-     scroll with the content and hide the fixed shadows underneath. */
+     scroll with the content and hide the fixed shadows underneath. The shadow
+     starts 1px in so sub-pixel overflow of a fitting table shows no edge. */
   background:
-    linear-gradient(to right, var(--muted) 30%, transparent) left / 2rem 100%
-      no-repeat local,
-    linear-gradient(to left, var(--muted) 30%, transparent) right / 2rem 100%
-      no-repeat local,
+    linear-gradient(to right, var(--chat-table-cover) 30%, transparent) left /
+      2rem 100% no-repeat local,
+    linear-gradient(to left, var(--chat-table-cover) 30%, transparent) right /
+      2rem 100% no-repeat local,
     linear-gradient(
         to right,
-        color-mix(in oklab, var(--foreground) 22%, transparent),
+        transparent 1px,
+        color-mix(
+            in oklab,
+            var(--foreground) var(--chat-table-shadow),
+            transparent
+          )
+          1px,
         transparent
       )
       left / 0.75rem 100% no-repeat scroll,
     linear-gradient(
         to left,
-        color-mix(in oklab, var(--foreground) 22%, transparent),
+        transparent 1px,
+        color-mix(
+            in oklab,
+            var(--foreground) var(--chat-table-shadow),
+            transparent
+          )
+          1px,
         transparent
       )
       right / 0.75rem 100% no-repeat scroll;
+}
+/* The cover must match the bubble background, which differs per variant. */
+[data-slot="bubble"] {
+  --chat-table-cover: var(--muted);
+  --chat-table-shadow: 22%;
+}
+[data-slot="bubble"][data-variant="tinted"] {
+  --chat-table-cover: oklch(from var(--primary) 0.93 calc(c * 0.4) h);
+}
+.dark [data-slot="bubble"] {
+  --chat-table-shadow: 13%;
+}
+.dark [data-slot="bubble"][data-variant="tinted"] {
+  --chat-table-cover: oklch(from var(--primary) 0.3 calc(c * 0.4) h);
 }
 /* A bubble with a table may use the full width. */
 [data-slot="bubble"]:has([data-streamdown="table-wrapper"]) {
