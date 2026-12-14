@@ -1,7 +1,8 @@
 /** Compact formatted tool outputs and cart context for the language model. */
 
-import { formatCents, formatDays, plural } from "@/lib/format";
+import { formatCents, formatDays, plural, shippingLabel } from "@/lib/format";
 import { sharedAttributes } from "./attributes";
+import { comparisonOf, type ProductSummary } from "./compare";
 import type {
   CartChangeView,
   CartView,
@@ -124,6 +125,56 @@ export function modelSearchOutput(
     ...(output.message ? { message: output.message } : {}),
   };
   return { type: "json", value };
+}
+
+const stockText = ({ stock, variants, variantsInStock }: ProductSummary) =>
+  stock === "NO"
+    ? "out of stock"
+    : `${variantsInStock} of ${plural(variants, "variant")} in stock${stock === "LITTLE" ? ", few left" : ""}`;
+
+/** The products compared, as short as the model needs to say how they differ. */
+export function modelCompareOutput(
+  output: { products: ProductView[] } | ShopError,
+): { type: "json"; value: Json } {
+  if ("error" in output)
+    return { type: "json", value: { error: output.error } };
+  const { products, shared, differing, cheapest, fastest } = comparisonOf(
+    output.products,
+  );
+  const compared = output.products.map((view, index) => {
+    const summary = products[index];
+    const attributes = Object.fromEntries(
+      differing.flatMap(({ key, values }) => {
+        const value = values[index];
+        return value === undefined ? [] : [[key, value]];
+      }),
+    );
+    return {
+      product: view.product,
+      name: view.name,
+      ...(view.brand ? { brand: view.brand } : {}),
+      ...(summary?.offer
+        ? {
+            from: formatCents(summary.offer.price),
+            shipping: shippingLabel(summary.offer),
+          }
+        : {}),
+      ...(summary?.delivery
+        ? { delivery: formatDays(summary.delivery.min, summary.delivery.max) }
+        : {}),
+      ...(summary ? { stock: stockText(summary) } : {}),
+      ...(Object.keys(attributes).length > 0 ? { attributes } : {}),
+    };
+  });
+  return {
+    type: "json",
+    value: {
+      compared,
+      ...(shared.length > 0 ? { shared: Object.fromEntries(shared) } : {}),
+      ...(cheapest === undefined ? {} : { cheapest }),
+      ...(fastest === undefined ? {} : { fastest }),
+    },
+  };
 }
 
 const shipmentText = (shipment: CartView["shipments"][number]) =>

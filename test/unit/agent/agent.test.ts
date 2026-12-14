@@ -157,7 +157,7 @@ test("one message can take several steps: search, add to cart, then the model an
   expect(cart.items()).toEqual([{ offerId: "o-navy-m-nord", quantity: 2 }]);
 });
 
-test("the model gets the six tools, a short role prompt and no forced settings", async () => {
+test("the model gets the seven tools, a short role prompt and no forced settings", async () => {
   const { send, model } = setup(["Hello!"]);
 
   await send("Hi");
@@ -166,6 +166,7 @@ test("the model gets the six tools, a short role prompt and no forced settings",
   expect(call?.tools?.map((tool) => tool.name).sort()).toEqual([
     "addToCart",
     "clearCart",
+    "compareProducts",
     "listCategories",
     "removeFromCart",
     "searchProducts",
@@ -177,7 +178,7 @@ test("the model gets the six tools, a short role prompt and no forced settings",
   const [system] = call?.prompt ?? [];
   expect(system).toMatchObject({ role: "system" });
   expect(JSON.stringify(system)).toContain("Current cart: empty.");
-  expect(JSON.stringify(system).length).toBeLessThan(700);
+  expect(JSON.stringify(system).length).toBeLessThan(720);
   // No examples: the prompt is the system message and the user message.
   expect(call?.prompt.map(({ role }) => role)).toEqual(["system", "user"]);
 });

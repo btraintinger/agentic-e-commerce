@@ -1,6 +1,6 @@
 /**
  * The shopping agent: the model gets the whole chat, a short system prompt
- * (with live cart context) and six tools, calls them as often as it needs and
+ * (with live cart context) and seven tools, calls them as often as it needs and
  * writes the answer itself. See doc/agent.md.
  */
 
