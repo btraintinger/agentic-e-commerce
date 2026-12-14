@@ -6,7 +6,7 @@ import type { Shop } from "../shop";
 export const compareProducts = (shop: Shop) =>
   tool({
     description:
-      "Compares 2 to 4 products the user has already seen, by their numbers. The chat shows the comparison side by side with prices, delivery, stock and differing attributes, so do not repeat it.",
+      "Compares 2 to 4 products the user has already seen, by their numbers. The result is shown to the user as a comparison card with prices, delivery, stock and differing attributes, so it needs no further description: do not repeat it in a list or table.",
     inputSchema: z.object({
       products: z
         .array(z.int().min(1))

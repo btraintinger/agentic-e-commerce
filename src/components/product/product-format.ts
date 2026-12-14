@@ -1,16 +1,6 @@
-import { attributeText, type OfferView, type VariantView } from "@/agent/views";
+import { attributeText, type OfferView } from "@/agent/views";
 
-const clothingSizes = [
-  "XXS",
-  "XS",
-  "S",
-  "M",
-  "L",
-  "XL",
-  "XXL",
-  "XXXL",
-  "XXXXL",
-];
+export { sortVariants } from "@/agent/views";
 
 const acronyms = new Set([
   "ram",
@@ -43,56 +33,6 @@ export const label = (key: string) => {
 };
 
 export const valueText = attributeText;
-
-/** The words of the size attribute, else of the variant name. */
-function sizeWords(variant: VariantView) {
-  const size = variant.attributes.size;
-  const text =
-    typeof size === "string" || typeof size === "number"
-      ? `${size}`
-      : variant.name;
-  return (
-    text
-      .toUpperCase()
-      // "42,5" is a decimal; "1,000" and "38,39" are not.
-      .replace(/\b(\d+),(\d)\b/g, "$1.$2")
-      .split(/[^\p{L}\p{N}.]+/u)
-      .filter(Boolean)
-      .map((word) =>
-        word.replace(/^(\d)XL$/, (_, n: string) => `${"X".repeat(Number(n))}L`),
-      )
-  );
-}
-
-function clothingRank(variant: VariantView) {
-  const ranks = sizeWords(variant)
-    .map((word) => clothingSizes.indexOf(word))
-    .filter((rank) => rank >= 0);
-  return ranks.at(-1);
-}
-
-function numericSize(variant: VariantView) {
-  const numbers = sizeWords(variant)
-    .filter((word) => /^\d+(\.\d+)?$/.test(word))
-    .map(Number);
-  return numbers.at(-1);
-}
-
-/**
- * Clothing sizes from XXS to XXXXL (also written 2XL to 4XL), numeric sizes
- * ascending, else the order the variants came in.
- */
-export function sortVariants(variants: VariantView[]): VariantView[] {
-  const sorted = (rank: (variant: VariantView) => number | undefined) => {
-    const ranks = variants.map(rank);
-    if (ranks.some((value) => value === undefined)) return undefined;
-    return variants
-      .map((variant, index) => ({ variant, index, rank: ranks[index] ?? 0 }))
-      .sort((a, b) => a.rank - b.rank || a.index - b.index)
-      .map(({ variant }) => variant);
-  };
-  return sorted(clothingRank) ?? sorted(numericSize) ?? variants;
-}
 
 /** In-stock offers first, cheapest first, with the lowest in-stock price. */
 export function summarizeOffers(rawOffers: OfferView[]) {

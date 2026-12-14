@@ -214,6 +214,52 @@ test("products with the same variant values share them", () => {
   expect(differing).toEqual([{ key: "size", values: ["M, L", undefined] }]);
 });
 
+test("variant values are listed in a fixed order, whatever order the variants came in", () => {
+  const { differing } = comparisonOf([
+    withValues(1, "size", ["L", "M", "XXL", "XL", "S"]),
+    withValues(2, "size", ["XXL", "XL", "XS", "M", "L", "S", "XXS"]),
+    withValues(3, "storage", ["1TB", "256GB", "512GB"]),
+  ]);
+
+  expect(differing).toEqual([
+    {
+      key: "size",
+      values: ["S, M, L, XL, XXL", "XXS, XS, S, M +3 more", undefined],
+    },
+    { key: "storage", values: [undefined, undefined, "256GB, 512GB, 1TB"] },
+  ]);
+});
+
+test("products with the same options in another order share them", () => {
+  const { shared, differing } = comparisonOf([
+    withValues(1, "storage", ["256GB", "128GB", "512GB"]),
+    withValues(2, "storage", ["512GB", "256GB", "128GB"]),
+  ]);
+
+  expect(shared).toEqual([["storage", "128GB, 256GB, 512GB"]]);
+  expect(differing).toEqual([]);
+});
+
+test("up to five values are all shown, more are cut after four, and equality uses all of them", () => {
+  const five = comparisonOf([
+    withValues(1, "size", [38, 39, 40, 41, 42]),
+    withValues(2, "size", [42, 41, 40, 39, 38]),
+  ]);
+  expect(five.shared).toEqual([["size", "38, 39, 40, 41, 42"]]);
+
+  const six = comparisonOf([
+    withValues(1, "size", [38, 39, 40, 41, 42, 43]),
+    withValues(2, "size", [38, 39, 40, 41, 42, 44]),
+  ]);
+  expect(six.shared).toEqual([]);
+  expect(six.differing).toEqual([
+    {
+      key: "size",
+      values: ["38, 39, 40, 41 +2 more", "38, 39, 40, 41 +2 more"],
+    },
+  ]);
+});
+
 test("the model reads one offer per product with price, shipping, delivery and vendor", () => {
   const output = modelCompareOutput({
     products: [
@@ -258,6 +304,7 @@ test("the model reads one offer per product with price, shipping, delivery and v
       ],
       cheapestProduct: "#2",
       fastestProduct: "#2",
+      note: expect.stringContaining("do not repeat") as string,
     },
   });
 });
@@ -280,6 +327,7 @@ test("the model reads a tie as a tie and nothing when only one product has an of
   }).value;
   expect(JSON.stringify(alone)).toContain('"stock":"out of stock"');
   expect(alone).toMatchObject({ shared: { color: "black" } });
+  expect(alone).toHaveProperty("note");
   expect(alone).not.toHaveProperty("cheapestProduct");
   expect(alone).not.toHaveProperty("fastestProduct");
 });
@@ -291,7 +339,7 @@ test("an error passes through the model view", () => {
   });
 });
 
-test("four seed-like products with seven variants need about 1,300 characters for the model", () => {
+test("four seed-like products with seven variants need about 1,500 characters for the model", () => {
   const sizes = [38, 39, 40, 41, 42, 43, 44];
   const shoes = [
     "Trail Runner",
@@ -325,7 +373,7 @@ test("four seed-like products with seven variants need about 1,300 characters fo
     modelCompareOutput({ products: shoes }).value,
   ).length;
 
-  expect(compact).toBeLessThan(1_400);
+  expect(compact).toBeLessThan(1_600);
   expect(compact).toBeLessThan(full * 0.15);
 });
 
@@ -335,6 +383,7 @@ test("the tool takes two to four whole product numbers", async () => {
   const accepts = async (products: unknown) =>
     (await schema.validate?.({ products }))?.success;
 
+  expect(compareProducts.description).toContain("comparison card");
   expect(await accepts([2, 3])).toBe(true);
   expect(await accepts([1, 2, 3, 4])).toBe(true);
   expect(await accepts([1])).toBe(false);

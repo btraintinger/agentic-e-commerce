@@ -1,7 +1,7 @@
 /** What the comparison view and the model read when products are compared. */
 
 import type { StockLevel } from "@/cart/stock";
-import { attributeText } from "./attributes";
+import { attributeText, sameValue, sortedValues } from "./attributes";
 import type { OfferView, ProductView } from "./types";
 
 export interface ProductSummary {
@@ -60,36 +60,30 @@ function summarize(product: ProductView): ProductSummary {
   };
 }
 
-const maxListed = 4;
+const maxListed = 5;
 
 /**
- * What a product shows for an attribute: its own value, else the distinct
- * values of its variants (the sizes it comes in), a few of them.
+ * What a product shows for an attribute, as a sorted list: its own value, else
+ * the distinct values of its variants (the sizes it comes in).
  */
-function attributeTexts(product: ProductView): Map<string, string> {
-  const texts = new Map<string, string>();
+function attributeValues(product: ProductView): Map<string, string[]> {
+  const values = new Map<string, string[]>();
   for (const [key, value] of Object.entries(product.attributes))
-    texts.set(key, attributeText(value));
-  const listed = new Map<string, Set<string>>();
+    values.set(key, [attributeText(value)]);
+  const listed = new Map<string, string[]>();
   for (const variant of product.variants)
-    for (const [key, value] of Object.entries(variant.attributes)) {
-      if (texts.has(key)) continue;
-      listed.set(
-        key,
-        (listed.get(key) ?? new Set<string>()).add(attributeText(value)),
-      );
-    }
-  for (const [key, values] of listed) {
-    const all = [...values];
-    texts.set(
-      key,
-      all.length > maxListed
-        ? `${all.slice(0, maxListed).join(", ")} +${all.length - maxListed} more`
-        : all.join(", "),
-    );
-  }
-  return texts;
+    for (const [key, value] of Object.entries(variant.attributes))
+      if (!values.has(key))
+        listed.set(key, [...(listed.get(key) ?? []), attributeText(value)]);
+  for (const [key, all] of listed) values.set(key, sortedValues(key, all));
+  return values;
 }
+
+/** All values up to five, else the first four and how many more there are. */
+const shown = (values: string[]) =>
+  values.length > maxListed
+    ? `${values.slice(0, maxListed - 1).join(", ")} +${values.length - maxListed + 1} more`
+    : values.join(", ");
 
 /** The numbers of the products with the lowest key; none without two keys to compare. */
 function lowest(entries: { product: number; key?: number }[]): number[] {
@@ -103,16 +97,21 @@ function lowest(entries: { product: number; key?: number }[]): number[] {
 
 export function comparisonOf(products: ProductView[]): Comparison {
   const summaries = products.map(summarize);
-  const texts = products.map(attributeTexts);
-  const keys = [...new Set(texts.flatMap((own) => [...own.keys()]))];
+  const attributes = products.map(attributeValues);
+  const keys = [...new Set(attributes.flatMap((own) => [...own.keys()]))];
   const shared: Comparison["shared"] = [];
   const differing: Comparison["differing"] = [];
   for (const key of keys) {
-    const values = texts.map((own) => own.get(key));
-    const [first] = values;
-    if (first !== undefined && values.every((value) => value === first))
-      shared.push([key, first]);
-    else differing.push({ key, values });
+    const lists = attributes.map((own) => own.get(key));
+    const [first] = lists;
+    // Equal on the full lists, not on what the truncated text shows.
+    if (first !== undefined && lists.every((list) => sameValue(list, first)))
+      shared.push([key, shown(first)]);
+    else
+      differing.push({
+        key,
+        values: lists.map((list) => list && shown(list)),
+      });
   }
   return {
     products: summaries,

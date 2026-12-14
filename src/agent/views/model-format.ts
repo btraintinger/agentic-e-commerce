@@ -137,6 +137,10 @@ const winnerText = (numbers: number[]) =>
     ? `#${numbers[0]}`
     : `tie: ${numbers.map((number) => `#${number}`).join(", ")}`;
 
+/** Tells the model what the user already sees; read with the result, not in the system prompt. */
+const compareNote =
+  "The user already sees this as a card: do not repeat, list or tabulate it. Answer in one short sentence. cheapestProduct and fastestProduct compare each product's cheapest offer.";
+
 /**
  * The products compared, as short as the model needs to say how they differ.
  * Price, shipping and delivery are one offer, so they cannot be mixed up.
@@ -186,6 +190,7 @@ export function modelCompareOutput(
       ...(shared.length > 0 ? { shared: Object.fromEntries(shared) } : {}),
       ...(cheapest.length > 0 ? { cheapestProduct: winnerText(cheapest) } : {}),
       ...(fastest.length > 0 ? { fastestProduct: winnerText(fastest) } : {}),
+      note: compareNote,
     },
   };
 }
