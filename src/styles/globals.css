@@ -76,9 +76,14 @@
 .dark [data-slot="bubble"][data-variant="tinted"] {
   --chat-table-cover: oklch(from var(--primary) 0.3 calc(c * 0.4) h);
 }
-/* A bubble with a table may use the full width. */
-[data-slot="bubble"]:has([data-streamdown="table-wrapper"]) {
-  max-width: 100%;
+/* On phones the assistant bubble with a table may use the full width. The
+   bubble widens once when the table first appears. */
+@media (max-width: 640px) {
+  [data-slot="bubble"][data-variant="muted"]:has(
+      [data-streamdown="table-wrapper"]
+    ) {
+    max-width: 100%;
+  }
 }
 .typeset-chat [data-streamdown="table"] {
   width: max-content;
