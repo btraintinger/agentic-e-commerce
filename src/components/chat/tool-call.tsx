@@ -6,6 +6,7 @@ import { WrenchIcon } from "lucide-react";
 import { isProductView, isShopError, type ProductView } from "@/agent/views";
 import { JsonBlock } from "@/components/chat/json-block";
 import { ProductList } from "@/components/product/product-card";
+import { ProductCompare } from "@/components/product/product-compare";
 import {
   Trace,
   TraceCollapsible,
@@ -24,10 +25,10 @@ type ToolCallProps = {
   running: boolean;
 };
 
-/** The valid products of a search result; any other output has none. */
+/** The valid products of a search or comparison result; any other output has none. */
 function foundProducts(name: string, output: unknown): ProductView[] {
   if (
-    name !== "searchProducts" ||
+    (name !== "searchProducts" && name !== "compareProducts") ||
     typeof output !== "object" ||
     output === null ||
     !("products" in output) ||
@@ -115,7 +116,9 @@ export function ToolCall({ part, running }: ToolCallProps) {
             </TraceCollapsibleContent>
           </TraceCollapsible>
         </Trace>
-        {products.length > 0 && <ProductList products={products} />}
+        {name === "compareProducts"
+          ? products.length >= 2 && <ProductCompare products={products} />
+          : products.length > 0 && <ProductList products={products} />}
       </>
     );
   }
