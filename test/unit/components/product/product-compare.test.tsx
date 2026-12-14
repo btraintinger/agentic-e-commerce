@@ -164,6 +164,16 @@ test("price, vendor, shipping and delivery of a product come from its cheapest o
   );
 });
 
+test("says that price, shipping and delivery are those of the cheapest offer, and badges do not wrap", () => {
+  renderCompare(hoodie, tee);
+
+  expect(screen.getByTestId("compare-note")).toHaveTextContent(
+    "Price, shipping and delivery are those of each product's cheapest offer.",
+  );
+  expect(screen.getByText("Best price")).toHaveClass("whitespace-nowrap");
+  expect(screen.getByText("Fastest")).toHaveClass("whitespace-nowrap");
+});
+
 test("a missing value is announced as not available", () => {
   renderCompare(tee, soldOut);
 
