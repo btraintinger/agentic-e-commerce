@@ -1,6 +1,18 @@
 "use client";
 
-import { Streamdown } from "streamdown";
+import { Streamdown, defaultRehypePlugins } from "streamdown";
+import { rehypeAlignNumbers } from "./markdown-tables";
+
+const plugins = {
+  true: [
+    ...Object.values(defaultRehypePlugins),
+    rehypeAlignNumbers({ streaming: true }),
+  ],
+  false: [
+    ...Object.values(defaultRehypePlugins),
+    rehypeAlignNumbers({ streaming: false }),
+  ],
+};
 
 type MarkdownProps = {
   children: string;
@@ -15,6 +27,7 @@ export function Markdown({ children, streaming = false }: MarkdownProps) {
         controls={false}
         isAnimating={streaming}
         tableMaxHeight="none"
+        rehypePlugins={plugins[`${streaming}`]}
       >
         {children}
       </Streamdown>
