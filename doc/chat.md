@@ -126,6 +126,18 @@ browser check lets the chat start. Until it loads, the chat shows a quiet
 notice; if it fails, the notice says that only exact words are found, and
 searches fall back to text.
 
+## Tables
+
+Markdown tables in answers render with the native table of Streamdown,
+restyled for the bubble in `globals.css`: transparent, one bordered frame,
+a tinted header, compact rows with dividers. Wide tables scroll sideways
+inside the bubble and long ones show in full. A column whose body cells are
+all numbers or prices (`€94.90`, `1,299 €`, `-5%`) is right-aligned by the
+rehype plugin in `markdown-tables.ts`; explicit `:---:` or `---:` alignment
+is kept. While an answer streams, the last row does not decide, since its
+cells may still be half typed. Streamdown shows the header line as plain text
+until the delimiter row arrives; that brief moment is accepted.
+
 ## Conversation and cart
 
 The model writes the answer. Each tool call is a foldable line with the call's
