@@ -39,6 +39,7 @@ import {
   unknownProduct,
 } from "./errors";
 import { linesOf, pickOfferForAdd } from "./match";
+import { withinRange } from "./resolve";
 import { searchProducts } from "./search";
 import type {
   AddToCartInput,
@@ -237,7 +238,7 @@ export function createShop(
       return searchProducts({ trpc, queryClient, numbers }, input);
     },
 
-    /** The products with all variants and offers, so the chat can show them side by side. */
+    /** The products as the search showed them (within its price range), for the chat to show side by side. */
     compareProducts({ products }: CompareInput): CompareOutput {
       if (products.length < 2 || products.length > 4)
         return compareCountError(products.length);
@@ -250,7 +251,12 @@ export function createShop(
         const found = lookup(number);
         if ("error" in found) return found;
         if (!found.entry.product) return compareWithoutDataError(number);
-        views.push(productView(number, found.entry.product));
+        views.push(
+          productView(
+            number,
+            withinRange(found.entry.product, found.entry.range),
+          ),
+        );
       }
       return { products: views };
     },

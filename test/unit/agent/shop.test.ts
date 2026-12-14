@@ -1007,6 +1007,23 @@ test("compareProducts returns the numbered products with all variants and offers
   expect(result.products[1]?.variants[0]?.offers).toHaveLength(3);
 });
 
+test("compareProducts shows what the cards showed: only the offers inside the price range of the search", async () => {
+  const { shop } = setup();
+  const shown = await search(shop, { query: "jacket", maxPriceEur: 125 });
+
+  const result = shop.compareProducts({ products: [1, 2] });
+
+  if ("error" in result) throw new Error(result.error);
+  expect(result.products).toEqual(shown.products);
+  expect(result.products[0]?.variants.map(({ name }) => name)).toEqual([
+    "Navy / M",
+  ]);
+  expect(result.products[0]?.variants[0]?.offers.map(({ id }) => id)).toEqual([
+    "o-navy-m-gone",
+    "o-navy-m-nord",
+  ]);
+});
+
 test("compareProducts says which numbers it does not know and which it got twice", async () => {
   const { shop } = await found();
 
