@@ -1,7 +1,7 @@
 /** Compact formatted tool outputs and cart context for the language model. */
 
-import type { CatalogProduct, CatalogVariant } from "@/catalog/types";
 import { formatCents, formatDays, plural } from "@/lib/format";
+import { sharedAttributes } from "./attributes";
 import type {
   CartChangeView,
   CartView,
@@ -9,27 +9,6 @@ import type {
   ProductView,
   ShopError,
 } from "./types";
-
-const sameValue = (a: unknown, b: unknown) =>
-  JSON.stringify(a) === JSON.stringify(b);
-
-/** The variant attributes that every variant has with the same value. */
-export function sharedAttributes(product: {
-  attributes: CatalogProduct["attributes"];
-  variants: { attributes: CatalogVariant["attributes"] }[];
-}): CatalogProduct["attributes"] {
-  const [first, ...others] = product.variants;
-  if (!first || others.length === 0) return {};
-  return Object.fromEntries(
-    Object.entries(first.attributes).filter(
-      ([key, value]) =>
-        // A key the product has with another value stays on the variants.
-        (!(key in product.attributes) ||
-          sameValue(product.attributes[key], value)) &&
-        others.every((other) => sameValue(other.attributes[key], value)),
-    ),
-  );
-}
 
 type Json = string | number | boolean | Json[] | { [key: string]: Json };
 

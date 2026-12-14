@@ -26,3 +26,15 @@ export function unknownProduct(
       : `Known: ${last === 1 ? "1" : `1–${last}`}.`;
   return { error: `No product ${number}. ${known}` };
 }
+
+export const compareCountError = (count: number): ShopError => ({
+  error: `Compare 2 to 4 products, not ${count}. Name them by their numbers.`,
+});
+
+export const duplicateProductsError = (numbers: number[]): ShopError => ({
+  error: `${numbers.length === 1 ? "Product" : "Products"} ${numbers.join(", ")} named more than once. Name each product once.`,
+});
+
+export const compareWithoutDataError = (number: number): ShopError => ({
+  error: `Product ${number} has no details in this chat. Use searchProducts to find it again, then compare.`,
+});

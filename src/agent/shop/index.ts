@@ -26,9 +26,18 @@ import {
   cartView,
   categoryView,
   formatCartContext,
+  productView,
+  type ProductView,
   type ShopError,
 } from "../views";
-import { ambiguousLinesError, stockError, unknownProduct } from "./errors";
+import {
+  ambiguousLinesError,
+  compareCountError,
+  compareWithoutDataError,
+  duplicateProductsError,
+  stockError,
+  unknownProduct,
+} from "./errors";
 import { linesOf, pickOfferForAdd } from "./match";
 import { searchProducts } from "./search";
 import type {
@@ -36,6 +45,8 @@ import type {
   CartChangeResult,
   CartResult,
   CategoriesOutput,
+  CompareInput,
+  CompareOutput,
   RemoveFromCartInput,
   SearchInput,
   SearchOutput,
@@ -47,6 +58,9 @@ export type {
   CartResult,
   CategoriesOutput,
   CategoriesResult,
+  CompareInput,
+  CompareOutput,
+  CompareResult,
   RemoveFromCartInput,
   SearchInput,
   SearchOutput,
@@ -221,6 +235,24 @@ export function createShop(
 
     searchProducts(input: SearchInput): Promise<SearchOutput> {
       return searchProducts({ trpc, queryClient, numbers }, input);
+    },
+
+    /** The products with all variants and offers, so the chat can show them side by side. */
+    compareProducts({ products }: CompareInput): CompareOutput {
+      if (products.length < 2 || products.length > 4)
+        return compareCountError(products.length);
+      const repeated = [
+        ...new Set(products.filter((n, i) => products.indexOf(n) !== i)),
+      ];
+      if (repeated.length > 0) return duplicateProductsError(repeated);
+      const views: ProductView[] = [];
+      for (const number of products) {
+        const found = lookup(number);
+        if ("error" in found) return found;
+        if (!found.entry.product) return compareWithoutDataError(number);
+        views.push(productView(number, found.entry.product));
+      }
+      return { products: views };
     },
 
     async addToCart(input: AddToCartInput): Promise<CartChangeResult> {

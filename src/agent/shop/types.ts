@@ -44,3 +44,14 @@ export type SearchOutput = SearchResult | ShopError;
 export type CartResult = CartView | ShopError;
 
 export type CartChangeResult = CartChangeView | ShopError;
+
+export interface CompareInput {
+  /** The numbers of the products to compare. */
+  products: number[];
+}
+
+export interface CompareResult {
+  products: ProductView[];
+}
+
+export type CompareOutput = CompareResult | ShopError;
