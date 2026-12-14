@@ -166,7 +166,8 @@ vendor ("from Acme Outdoor", "Best price"), the delivery and shipping of that
 same offer ("Fastest"), stock, the number of variants, and every attribute that
 differs; what all products share is said once below ("Same for all: …"). The
 badges only appear with a single winner among at least two products with a
-value. The card scrolls sideways, with the row labels sticking to the left, so
+value; a muted line says that price, shipping, and delivery are those of each
+product's cheapest offer. The card scrolls sideways, with the row labels sticking to the left, so
 four products fit a phone. It has no Add buttons and shows nothing when the
 call returns `{ error }` or fewer than two valid products.
 The cart is a button with an item count in the page header, next to the theme

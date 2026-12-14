@@ -147,13 +147,16 @@ product known only from the cart (a fresh chat), which the model must find with
   are shown together, so no combination appears that no offer has. The stock
   level and the number of variants in stock count all offers.
 - **Attributes**: a product shows its own value for an attribute, else the
-  distinct values of its variants (for example `64GB, 128GB, 256GB`, at most 4
-  and then `+N more`). What all products show with the same text is said once;
-  the others get a row each, with "—" for a product without the attribute.
+  distinct values of its variants in a fixed order, whatever order they came in
+  (sizes as on the cards, `S, M, L, XL`; storage by amount, `256GB, 1TB`;
+  others by name). Up to 5 values are shown, more are cut after 4 with
+  `+N more`. What all products have with the same full list is said once; the
+  others get a row each, with "—" for a product without the attribute.
 - **Cheapest and fastest**: the lowest price of those offers; the fastest is the
   earliest latest day, then the earliest first day. A tie names every tied
   product. With fewer than two products that have an offer in stock nothing is
-  cheapest or fastest.
+  cheapest or fastest. "Fastest" compares the cheapest offers only, so another
+  vendor may deliver a product faster; the card and the model output say so.
 
 The comparison card of the chat shows it (see [chat page](chat.md)).
 
@@ -230,9 +233,13 @@ the number, name, brand, one `cheapestOffer` (`vendor`, `price`, `shipping`,
 (`2 of 3 variants in stock`, plus `few left`), and only the differing
 attributes; what all share is said once in `shared`. `cheapestProduct` and
 `fastestProduct` read `#2` or, on a tie, `tie: #1, #2`, and are left out
-without two products to compare. Four products with seven variants each take
-about 1,300 characters (full result: 12,000; bound in
-`test/unit/agent/compare.test.ts` at 1,400).
+without two products to compare. A `note` ends the output: the user already
+sees the comparison as a card, so the model must not repeat, list, or tabulate
+it and answers in one short sentence, and the two products named compare each
+product's cheapest offer. The instruction sits in the tool output and in the
+tool description, so the system prompt stays short. Four products with seven
+variants each take about 1,500 characters (full result: 12,000; bound in
+`test/unit/agent/compare.test.ts` at 1,600).
 
 Similarly, every cart tool (`addToCart`, `removeFromCart`, `clearCart`,
 `viewCart`) uses `modelCartOutput` as its `toModelOutput`: the UI trace keeps
@@ -286,7 +293,7 @@ off into reasoning parts and shown in the chat.
 | `shop/search.ts`            | Product search: price limits, semantic input, numbering                       |
 | `views/types.ts`            | Structured product, category, and cart view types and runtime guards          |
 | `views/compare.ts`          | `comparisonOf`: cheapest offer, fastest, shared and differing attributes      |
-| `views/attributes.ts`       | `sharedAttributes`: what all variants or products have in common              |
+| `views/attributes.ts`       | `attributeText`, `sharedAttributes`, `sortedValues`, `sortVariants` (sizes)   |
 | `views/mappers.ts`          | Mappers from catalog and cart responses to structured agent views             |
 | `views/model-format.ts`     | Compact formatted tool outputs and live cart context for the model            |
 | `views/index.ts`            | Re-exports of view types, mappers, and model formatters                       |
