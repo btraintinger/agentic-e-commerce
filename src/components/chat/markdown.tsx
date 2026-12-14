@@ -3,6 +3,8 @@
 import { Streamdown, defaultRehypePlugins } from "streamdown";
 import { rehypeAlignNumbers } from "./markdown-tables";
 
+// A custom rehypePlugins array also disables the allowedTags schema merge of
+// Streamdown, which only applies to its default list.
 const plugins = {
   true: [
     ...Object.values(defaultRehypePlugins),

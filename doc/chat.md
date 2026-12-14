@@ -131,12 +131,19 @@ searches fall back to text.
 Markdown tables in answers render with the native table of Streamdown,
 restyled for the bubble in `globals.css`: transparent, one bordered frame,
 a tinted header, compact rows with dividers. Wide tables scroll sideways
-inside the bubble and long ones show in full. A column whose body cells are
-all numbers or prices (`€94.90`, `1,299 €`, `-5%`) is right-aligned by the
-rehype plugin in `markdown-tables.ts`; explicit `:---:` or `---:` alignment
-is kept. While an answer streams, the last row does not decide, since its
-cells may still be half typed. Streamdown shows the header line as plain text
-until the delimiter row arrives; that brief moment is accepted.
+inside the bubble and long ones show in full. A shadow at the edge of the
+frame shows on the side with more content, in the colour of the bubble. On
+phones the assistant bubble with a table uses the full width, so it widens
+once when the table appears.
+
+A column whose body cells are all numbers or prices (`€94.90`, `1,299 €`,
+`-5%`) is right-aligned: the rehype plugin in `markdown-tables.ts` marks its
+cells `data-numeric`. A sign comes before the currency, so `€-5` does not
+count. Explicit `:---:` or `---:` alignment is kept. While an answer streams,
+the last row of every table in it is ignored, since its cells may still be half
+typed. A finished table above the streaming text can therefore change its
+alignment once, when streaming ends. Streamdown shows the header line as plain
+text until the delimiter row arrives; that brief moment is accepted.
 
 ## Conversation and cart
 

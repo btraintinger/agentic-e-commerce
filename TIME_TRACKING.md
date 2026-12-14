@@ -3,5 +3,5 @@
 | Person | Time |
 |---|---|
 | BernhardTraintinger | 82h 31m |
-| Raffael Weilch | 5h 20m |
+| Raffael Weilch | 5h 35m |
 | Sebastian Lamplmair | 65h 45m |
