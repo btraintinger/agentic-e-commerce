@@ -10,6 +10,71 @@
   --typeset-flow: 1em;
 }
 
+/* Chat tables. The table sits transparent on the bubble. Streamdown's outer
+   frame is flattened so the scroll container carries the only border. */
+.typeset-chat [data-streamdown="table-wrapper"] {
+  margin-block: var(--typeset-flow);
+  padding: 0;
+  gap: 0;
+  border: 0;
+  background: none;
+}
+.typeset-chat [data-streamdown="table-wrapper"] > div {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  background: none;
+}
+.typeset-chat [data-streamdown="table"] {
+  width: max-content;
+  min-width: 100%;
+  max-width: none;
+  margin: 0;
+  border: 0;
+  font-size: 0.875em;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  background: none;
+}
+.typeset-chat
+  :is([data-streamdown="table-header"], [data-streamdown="table-body"]) {
+  border: 0;
+  background: none;
+}
+.typeset-chat
+  :is([data-streamdown="table-header-cell"], [data-streamdown="table-cell"]) {
+  min-width: 5rem;
+  max-width: 16rem;
+  padding: 0.4rem 0.75rem;
+  vertical-align: top;
+  border: 0;
+}
+.typeset-chat [data-streamdown="table-header-cell"] {
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+  border-block-end: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.typeset-chat
+  [data-streamdown="table-row"]
+  + [data-streamdown="table-row"]
+  > td {
+  border-block-start: 1px solid var(--border);
+}
+.typeset-chat
+  [data-streamdown="table-body"]
+  > [data-streamdown="table-row"]:hover {
+  background: color-mix(in oklab, var(--foreground) 3%, transparent);
+}
+.typeset-chat
+  :is(
+    [data-streamdown="table-header-cell"],
+    [data-streamdown="table-cell"]
+  )[style*="text-align:right"] {
+  white-space: nowrap;
+}
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {

@@ -11,7 +11,11 @@ type MarkdownProps = {
 export function Markdown({ children, streaming = false }: MarkdownProps) {
   return (
     <div className="typeset typeset-chat">
-      <Streamdown controls={false} isAnimating={streaming}>
+      <Streamdown
+        controls={false}
+        isAnimating={streaming}
+        tableMaxHeight="none"
+      >
         {children}
       </Streamdown>
     </div>
