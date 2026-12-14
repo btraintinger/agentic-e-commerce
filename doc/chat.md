@@ -161,13 +161,14 @@ the cart store directly without injecting synthetic tool calls into the chat;
 the model sees the live cart on the next turn via `prepareCall`.
 `compareProducts` adds one comparison card instead (`ProductCompare`, same
 `Card` as the product cards): a table with one column per product (number,
-name, brand) and rows for the lowest in-stock price ("Best price"), delivery
-("Fastest"), shipping of the cheapest offer, stock, the number of variants,
-and every attribute that differs; what all products share is said once below
-("Same for all: …"). It scrolls sideways inside the card, with the row labels
-sticking to the left, so four products fit a phone. It has no Add buttons and
-shows nothing when the call returns `{ error }` or fewer than two valid
-products.
+name, brand) and rows for the price of the cheapest in-stock offer with its
+vendor ("from Acme Outdoor", "Best price"), the delivery and shipping of that
+same offer ("Fastest"), stock, the number of variants, and every attribute that
+differs; what all products share is said once below ("Same for all: …"). The
+badges only appear with a single winner among at least two products with a
+value. The card scrolls sideways, with the row labels sticking to the left, so
+four products fit a phone. It has no Add buttons and shows nothing when the
+call returns `{ error }` or fewer than two valid products.
 The cart is a button with an item count in the page header, next to the theme
 toggle. The count is the sum of the quantities in the local store. The sheet
 shows the cart as `cart.validate` quotes it: `useCartQuote`
