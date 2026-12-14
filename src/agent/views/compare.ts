@@ -57,15 +57,32 @@ function summarize(product: ProductView): ProductSummary {
   };
 }
 
-/** The product's own attributes plus what its variants share (all of them for one variant). */
-function attributesOf(product: ProductView): Record<string, AttributeValue> {
+/** The attributes that differ between the variants of a product, such as the size. */
+const variantKeys = (product: ProductView) => {
+  if (product.variants.length < 2) return [];
+  const shared = sharedAttributes(product);
+  return product.variants
+    .flatMap((variant) => Object.keys(variant.attributes))
+    .filter((key) => !(key in shared));
+};
+
+/**
+ * The product's own attributes plus what its variants share. A product with
+ * one variant shares all of it, except what other products vary (its one size
+ * is not what the product is).
+ */
+function attributesOf(
+  product: ProductView,
+  varied: Set<string>,
+): Record<string, AttributeValue> {
   const [only, ...others] = product.variants;
-  return {
-    ...(only && others.length === 0
-      ? only.attributes
-      : sharedAttributes(product)),
-    ...product.attributes,
-  };
+  const own =
+    only && others.length === 0
+      ? Object.fromEntries(
+          Object.entries(only.attributes).filter(([key]) => !varied.has(key)),
+        )
+      : sharedAttributes(product);
+  return { ...own, ...product.attributes };
 }
 
 /** The product number with the strictly lowest key; none on a tie or without keys. */
@@ -80,7 +97,8 @@ function uniqueBest(entries: { product: number; key?: number }[]) {
 
 export function comparisonOf(products: ProductView[]): Comparison {
   const summaries = products.map(summarize);
-  const attributes = products.map(attributesOf);
+  const varied = new Set(products.flatMap(variantKeys));
+  const attributes = products.map((product) => attributesOf(product, varied));
   const keys = [...new Set(attributes.flatMap((own) => Object.keys(own)))];
   const shared: Comparison["shared"] = [];
   const differing: Comparison["differing"] = [];
