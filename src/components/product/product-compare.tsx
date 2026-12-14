@@ -3,7 +3,7 @@
 import { ClockIcon, TruckIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { comparisonOf, type ProductView } from "@/agent/views";
-import { label, valueText } from "@/components/product/product-format";
+import { label } from "@/components/product/product-format";
 import { ProductNumberBadge } from "@/components/product/product-number-badge";
 import { StockBadge } from "@/components/product/product-variant";
 import { Badge } from "@/components/ui/badge";
@@ -15,7 +15,7 @@ const headerSurface = "bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))]";
 const cell = "min-w-36 px-3 py-2 text-left align-top font-normal";
 
 const Missing = () => (
-  <span className="text-muted-foreground" aria-label="Not available">
+  <span className="text-muted-foreground" role="img" aria-label="Not available">
     —
   </span>
 );
@@ -46,6 +46,9 @@ export function ProductCompare({ products }: { products: ProductView[] }) {
     cheapest,
     fastest,
   } = comparisonOf(products);
+  // A badge needs a single winner among at least two products with a value.
+  const bestPrice = cheapest.length === 1 ? cheapest[0] : undefined;
+  const bestDelivery = fastest.length === 1 ? fastest[0] : undefined;
   return (
     <Card size="sm" data-testid="product-compare" data-slot="product-compare">
       <CardHeader>
@@ -96,14 +99,16 @@ export function ProductCompare({ products }: { products: ProductView[] }) {
                 name="Lowest price"
                 cells={summaries.map(({ product, offer }) =>
                   offer ? (
-                    <span
-                      key={product}
-                      className="flex flex-wrap items-center gap-1.5"
-                    >
-                      <span className="font-bold tabular-nums">
-                        {formatCents(offer.price)}
+                    <span key={product} className="flex flex-col gap-0.5">
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-bold tabular-nums">
+                          {formatCents(offer.price)}
+                        </span>
+                        {product === bestPrice && <Badge>Best price</Badge>}
                       </span>
-                      {product === cheapest && <Badge>Best price</Badge>}
+                      <span className="text-xs text-muted-foreground">
+                        from {offer.vendor}
+                      </span>
                     </span>
                   ) : (
                     <Missing key={product} />
@@ -112,8 +117,8 @@ export function ProductCompare({ products }: { products: ProductView[] }) {
               />
               <Row
                 name="Delivery"
-                cells={summaries.map(({ product, delivery }) =>
-                  delivery ? (
+                cells={summaries.map(({ product, offer }) =>
+                  offer ? (
                     <span
                       key={product}
                       className="flex flex-wrap items-center gap-x-2 gap-y-1"
@@ -123,9 +128,12 @@ export function ProductCompare({ products }: { products: ProductView[] }) {
                           className="size-3.5 text-muted-foreground"
                           aria-hidden="true"
                         />
-                        {formatDays(delivery.min, delivery.max)}
+                        {formatDays(
+                          offer.deliveryDays.min,
+                          offer.deliveryDays.max,
+                        )}
                       </span>
-                      {product === fastest && <Badge>Fastest</Badge>}
+                      {product === bestDelivery && <Badge>Fastest</Badge>}
                     </span>
                   ) : (
                     <Missing key={product} />
@@ -179,7 +187,7 @@ export function ProductCompare({ products }: { products: ProductView[] }) {
                       <Missing key={index} />
                     ) : (
                       <span key={index} className="wrap-break-word">
-                        {valueText(value)}
+                        {value}
                       </span>
                     ),
                   )}
@@ -197,7 +205,7 @@ export function ProductCompare({ products }: { products: ProductView[] }) {
             {shared.map(([key, value], index) => (
               <span key={key}>
                 {index > 0 && " · "}
-                {label(key)} {valueText(value)}
+                {label(key)} {value}
               </span>
             ))}
           </p>

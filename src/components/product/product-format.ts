@@ -1,4 +1,4 @@
-import type { OfferView, VariantView } from "@/agent/views";
+import { attributeText, type OfferView, type VariantView } from "@/agent/views";
 
 const clothingSizes = [
   "XXS",
@@ -42,8 +42,7 @@ export const label = (key: string) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
-export const valueText = (value: unknown) =>
-  typeof value === "boolean" ? (value ? "Yes" : "No") : String(value);
+export const valueText = attributeText;
 
 /** The words of the size attribute, else of the variant name. */
 function sizeWords(variant: VariantView) {

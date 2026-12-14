@@ -2,6 +2,10 @@
 
 import type { CatalogProduct, CatalogVariant } from "@/catalog/types";
 
+/** "Yes" and "No" for a flag, else the value as text. */
+export const attributeText = (value: unknown) =>
+  typeof value === "boolean" ? (value ? "Yes" : "No") : String(value);
+
 export const sameValue = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 

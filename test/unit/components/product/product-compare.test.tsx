@@ -111,19 +111,65 @@ test("lists the differing attributes with a dash for a missing one and the share
   ).not.toBeInTheDocument();
 });
 
-test("a product that is out of stock has no price and no delivery and is not marked best", () => {
+test("with one product in stock nothing is marked best, as there is nothing to compare", () => {
   renderCompare(tee, soldOut);
 
   const price = within(rowOf("Lowest price")).getAllByRole("cell");
   expect(price[1]).toHaveTextContent("—");
   expect(price[1]).not.toHaveTextContent("€9.00");
-  expect(price[0]).toHaveTextContent("Best price");
+  expect(screen.queryByText("Best price")).not.toBeInTheDocument();
+  expect(screen.queryByText("Fastest")).not.toBeInTheDocument();
   expect(within(rowOf("Stock")).getAllByRole("cell")[1]).toHaveTextContent(
     "Out of stock",
   );
   expect(within(rowOf("Delivery")).getAllByRole("cell")[1]).toHaveTextContent(
     "—",
   );
+});
+
+const twoVendors: ProductView = {
+  ...tee,
+  product: 5,
+  name: "Two Vendors Tee",
+  variants: [
+    {
+      name: "White / M",
+      attributes: { color: "white", size: "M" },
+      offers: [
+        {
+          ...offer("Fast Shop", 2500, "ALOT"),
+          deliveryDays: { min: 1, max: 1 },
+        },
+        {
+          ...offer("Cheap Shop", 1500, "ALOT"),
+          deliveryDays: { min: 6, max: 8 },
+        },
+      ],
+    },
+  ],
+};
+
+test("price, vendor, shipping and delivery of a product come from its cheapest offer", () => {
+  renderCompare(twoVendors, hoodie);
+
+  const price = within(rowOf("Lowest price")).getAllByRole("cell")[0];
+  expect(price).toHaveTextContent("€15.00");
+  expect(price).toHaveTextContent("from Cheap Shop");
+  const delivery = within(rowOf("Delivery")).getAllByRole("cell")[0];
+  expect(delivery).toHaveTextContent("6–8 days");
+  expect(delivery).not.toHaveTextContent("1 day");
+  expect(delivery).not.toHaveTextContent("Fastest");
+  expect(within(rowOf("Delivery")).getAllByRole("cell")[1]).toHaveTextContent(
+    "Fastest",
+  );
+});
+
+test("a missing value is announced as not available", () => {
+  renderCompare(tee, soldOut);
+
+  expect(
+    within(rowOf("Lowest price")).getByRole("img", { name: "Not available" }),
+  ).toBeInTheDocument();
 });
 
 test("four products with a long name keep every column in a scrollable region", () => {

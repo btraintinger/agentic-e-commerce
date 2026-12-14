@@ -475,7 +475,7 @@ test("the model can compare found products by number and keeps a compact compari
     },
   });
   const history = JSON.stringify(model.doStreamCalls.at(-1)?.prompt);
-  expect(history).toContain('"cheapest":2');
+  expect(history).toContain('"cheapestProduct":"#2"');
   expect(history).not.toContain("o-mug");
 });
 

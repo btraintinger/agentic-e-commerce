@@ -36,42 +36,101 @@ const at = (
   stock: "NO" | "LITTLE" | "ALOT",
   min = 2,
   max = 4,
+  vendor = "v-nord",
 ) => ({
-  ...offer(`o${price}${stock}${min}`, "v-nord", price, stock),
+  ...offer(`o${price}${stock}${min}${vendor}`, vendor, price, stock),
   deliveryDays: { min, max },
 });
 
-test("the cheapest and fastest product are the ones with the lowest in-stock price and delivery", () => {
+/** A product with one variant per value of one attribute. */
+const withValues = (
+  product: number,
+  key: string,
+  values: (string | number)[],
+  attributes: ProductView["attributes"] = {},
+): ProductView =>
+  productView(product, {
+    ...mug,
+    name: `Product ${product}`,
+    attributes,
+    variants: values.map((value) => ({
+      ...mug.variants[0],
+      id: `${product}-${value}`,
+      name: `${value}`,
+      attributes: { [key]: value },
+      offers: [at(1000, "ALOT")],
+    })),
+  });
+
+test("the cheapest and fastest product have the lowest price and the earliest delivery of their offer", () => {
   const { products, cheapest, fastest } = comparisonOf([
     view(1, [at(2000, "ALOT", 3, 5)]),
     view(2, [at(1500, "NO", 1, 1), at(2500, "LITTLE", 1, 2)]),
     view(3, [at(1800, "ALOT", 2, 4)]),
   ]);
 
-  expect(cheapest).toBe(3);
-  expect(fastest).toBe(2);
+  expect(cheapest).toEqual([3]);
+  expect(fastest).toEqual([2]);
   expect(products.map(({ offer: best }) => best?.price)).toEqual([
     2000, 2500, 1800,
   ]);
-  expect(products.map(({ delivery }) => delivery)).toEqual([
-    { min: 3, max: 5 },
-    { min: 1, max: 2 },
-    { min: 2, max: 4 },
-  ]);
 });
 
-test("a tie for the lowest price or the fastest delivery names no winner", () => {
+test("price, shipping, delivery and vendor of a product are one offer, the cheapest in stock", () => {
+  const { products, fastest } = comparisonOf([
+    view(1, [
+      at(1500, "ALOT", 1, 2, "v-nord"),
+      at(1000, "ALOT", 5, 7, "v-acme"),
+    ]),
+    view(2, [at(1200, "ALOT", 3, 4)]),
+  ]);
+
+  expect(products[0]?.offer).toMatchObject({
+    vendor: "Acme Outdoor",
+    price: 1000,
+    deliveryDays: { min: 5, max: 7 },
+  });
+  // The 1–2 days of the dearer offer do not count for product 1.
+  expect(fastest).toEqual([2]);
+});
+
+test("on equal prices the faster offer is the one of the product", () => {
+  const { products } = comparisonOf([
+    view(1, [
+      at(1000, "ALOT", 5, 7, "v-acme"),
+      at(1000, "ALOT", 1, 2, "v-nord"),
+    ]),
+    view(2, [at(1200, "ALOT")]),
+  ]);
+
+  expect(products[0]?.offer).toMatchObject({
+    vendor: "Nordic Gear",
+    deliveryDays: { min: 1, max: 2 },
+  });
+});
+
+test("the fastest delivery has the earliest latest day, then the earliest first day", () => {
+  const { fastest } = comparisonOf([
+    view(1, [at(1000, "ALOT", 1, 3)]),
+    view(2, [at(1000, "ALOT", 2, 2)]),
+    view(3, [at(1000, "ALOT", 1, 2)]),
+  ]);
+
+  expect(fastest).toEqual([3]);
+});
+
+test("a tie for the lowest price or the fastest delivery names every product that ties", () => {
   const { cheapest, fastest } = comparisonOf([
     view(1, [at(1000, "ALOT", 2, 3)]),
     view(2, [at(1000, "ALOT", 2, 3)]),
     view(3, [at(1500, "ALOT", 2, 3)]),
   ]);
 
-  expect(cheapest).toBeUndefined();
-  expect(fastest).toBeUndefined();
+  expect(cheapest).toEqual([1, 2]);
+  expect(fastest).toEqual([1, 2, 3]);
 });
 
-test("a product with only out-of-stock offers has no price or delivery and is never best", () => {
+test("a product with only out-of-stock offers has no offer, and one product alone is not best", () => {
   const { products, cheapest, fastest } = comparisonOf([
     view(1, [at(100, "NO", 1, 1)]),
     view(2, [at(9000, "ALOT", 5, 9)]),
@@ -79,13 +138,12 @@ test("a product with only out-of-stock offers has no price or delivery and is ne
 
   expect(products[0]).toMatchObject({
     offer: undefined,
-    delivery: undefined,
     stock: "NO",
     variants: 1,
     variantsInStock: 0,
   });
-  expect(cheapest).toBe(2);
-  expect(fastest).toBe(2);
+  expect(cheapest).toEqual([]);
+  expect(fastest).toEqual([]);
 });
 
 test("stock counts the variants in stock and few left only when no offer has a lot", () => {
@@ -102,7 +160,7 @@ test("stock counts the variants in stock and few left only when no offer has a l
   expect(products[1]).toMatchObject({ stock: "LITTLE", variantsInStock: 1 });
 });
 
-test("attributes with one value for all products are shared, the others differ", () => {
+test("attributes with the same text for all products are shared, the others differ", () => {
   const { shared, differing } = comparisonOf([
     view(1, [at(100, "ALOT")], { material: "wool", fit: "slim" }),
     view(2, [at(100, "ALOT")], {
@@ -113,29 +171,50 @@ test("attributes with one value for all products are shared, the others differ",
   ]);
 
   expect(shared).toEqual([
-    ["color", "black"],
     ["material", "wool"],
+    ["color", "black"],
   ]);
   expect(differing).toEqual([
     { key: "fit", values: ["slim", "wide"] },
-    { key: "waterproof", values: [undefined, true] },
+    { key: "waterproof", values: [undefined, "Yes"] },
   ]);
 });
 
-test("what the variants of a product share counts as its attributes, the size does not", () => {
+test("a product without its own value lists the values of its variants, a few of them", () => {
   const { shared, differing } = comparisonOf([
-    productView(1, jacket),
-    view(2, [at(100, "ALOT")], {}, { size: "M", gender: "unisex" }),
+    withValues(1, "storage", ["128GB"]),
+    withValues(2, "storage", ["64GB"]),
+    withValues(3, "storage", ["64GB", "128GB", "256GB"]),
   ]);
 
   expect(shared).toEqual([]);
   expect(differing).toEqual([
-    { key: "waterproof", values: [true, undefined] },
-    { key: "gender", values: [undefined, "unisex"] },
+    { key: "storage", values: ["128GB", "64GB", "64GB, 128GB, 256GB"] },
+  ]);
+
+  const sizes = comparisonOf([
+    withValues(1, "size", [38, 39, 40, 41, 42, 43, 44]),
+    withValues(2, "size", [38, 39, 40], { size: "One size" }),
+  ]);
+  expect(sizes.differing).toEqual([
+    { key: "size", values: ["38, 39, 40, 41 +3 more", "One size"] },
   ]);
 });
 
-test("the model reads prices, delivery, stock and only the differing attributes", () => {
+test("products with the same variant values share them", () => {
+  const { shared, differing } = comparisonOf([
+    productView(1, jacket),
+    withValues(2, "color", ["navy", "red"], { waterproof: true }),
+  ]);
+
+  expect(shared).toEqual([
+    ["waterproof", "Yes"],
+    ["color", "navy, red"],
+  ]);
+  expect(differing).toEqual([{ key: "size", values: ["M, L", undefined] }]);
+});
+
+test("the model reads one offer per product with price, shipping, delivery and vendor", () => {
   const output = modelCompareOutput({
     products: [
       productView(1, jacket),
@@ -151,41 +230,68 @@ test("the model reads prices, delivery, stock and only the differing attributes"
           product: 1,
           name: "Rain Jacket",
           brand: "Acme",
-          from: "€119.90",
-          shipping: "€4.90 shipping · free from €150.00",
-          delivery: "2–4 days",
+          cheapestOffer: {
+            vendor: "Nordic Gear",
+            price: "€119.90",
+            shipping: "€4.90 shipping · free from €150.00",
+            delivery: "2–4 days",
+          },
           stock: "2 of 3 variants in stock",
-          attributes: { waterproof: true },
+          attributes: {
+            waterproof: "Yes",
+            color: "navy, red",
+            size: "M, L",
+          },
         },
         {
           product: 2,
           name: "Product 2",
-          from: "€12.00",
-          shipping: "€4.90 shipping · free from €150.00",
-          delivery: "1 day",
+          cheapestOffer: {
+            vendor: "Nordic Gear",
+            price: "€12.00",
+            shipping: "€4.90 shipping · free from €150.00",
+            delivery: "1 day",
+          },
           stock: "1 of 1 variant in stock, few left",
-          attributes: { fit: "slim" },
+          attributes: { fit: "slim", color: "black" },
         },
       ],
-      cheapest: 2,
-      fastest: 2,
+      cheapestProduct: "#2",
+      fastestProduct: "#2",
     },
   });
 });
 
-test("an error and a product that is out of stock pass through the model view", () => {
+test("the model reads a tie as a tie and nothing when only one product has an offer", () => {
+  const tie = modelCompareOutput({
+    products: [
+      view(1, [at(100, "ALOT")]),
+      view(2, [at(100, "ALOT")]),
+      view(3, [at(300, "ALOT", 1, 1)]),
+    ],
+  }).value;
+  expect(tie).toMatchObject({
+    cheapestProduct: "tie: #1, #2",
+    fastestProduct: "#3",
+  });
+
+  const alone = modelCompareOutput({
+    products: [view(1, [at(100, "NO")]), view(2, [at(200, "ALOT")])],
+  }).value;
+  expect(JSON.stringify(alone)).toContain('"stock":"out of stock"');
+  expect(alone).toMatchObject({ shared: { color: "black" } });
+  expect(alone).not.toHaveProperty("cheapestProduct");
+  expect(alone).not.toHaveProperty("fastestProduct");
+});
+
+test("an error passes through the model view", () => {
   expect(modelCompareOutput({ error: "No product 9." })).toEqual({
     type: "json",
     value: { error: "No product 9." },
   });
-  const { value } = modelCompareOutput({
-    products: [view(1, [at(100, "NO")]), view(2, [at(200, "ALOT")])],
-  });
-  expect(JSON.stringify(value)).toContain('"stock":"out of stock"');
-  expect(value).toMatchObject({ shared: { color: "black" }, cheapest: 2 });
 });
 
-test("four seed-like products with seven variants need about 1,050 characters for the model", () => {
+test("four seed-like products with seven variants need about 1,300 characters for the model", () => {
   const sizes = [38, 39, 40, 41, 42, 43, 44];
   const shoes = [
     "Trail Runner",
@@ -219,8 +325,8 @@ test("four seed-like products with seven variants need about 1,050 characters fo
     modelCompareOutput({ products: shoes }).value,
   ).length;
 
-  expect(compact).toBeLessThan(1_200);
-  expect(compact).toBeLessThan(full * 0.1);
+  expect(compact).toBeLessThan(1_400);
+  expect(compact).toBeLessThan(full * 0.15);
 });
 
 test("the tool takes two to four whole product numbers", async () => {

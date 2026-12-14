@@ -132,7 +132,15 @@ const stockText = ({ stock, variants, variantsInStock }: ProductSummary) =>
     ? "out of stock"
     : `${variantsInStock} of ${plural(variants, "variant")} in stock${stock === "LITTLE" ? ", few left" : ""}`;
 
-/** The products compared, as short as the model needs to say how they differ. */
+const winnerText = (numbers: number[]) =>
+  numbers.length === 1
+    ? `#${numbers[0]}`
+    : `tie: ${numbers.map((number) => `#${number}`).join(", ")}`;
+
+/**
+ * The products compared, as short as the model needs to say how they differ.
+ * Price, shipping and delivery are one offer, so they cannot be mixed up.
+ */
 export function modelCompareOutput(
   output: { products: ProductView[] } | ShopError,
 ): { type: "json"; value: Json } {
@@ -143,6 +151,7 @@ export function modelCompareOutput(
   );
   const compared = output.products.map((view, index) => {
     const summary = products[index];
+    const offer = summary?.offer;
     const attributes = Object.fromEntries(
       differing.flatMap(({ key, values }) => {
         const value = values[index];
@@ -153,14 +162,18 @@ export function modelCompareOutput(
       product: view.product,
       name: view.name,
       ...(view.brand ? { brand: view.brand } : {}),
-      ...(summary?.offer
+      ...(offer
         ? {
-            from: formatCents(summary.offer.price),
-            shipping: shippingLabel(summary.offer),
+            cheapestOffer: {
+              vendor: offer.vendor,
+              price: formatCents(offer.price),
+              shipping: shippingLabel(offer),
+              delivery: formatDays(
+                offer.deliveryDays.min,
+                offer.deliveryDays.max,
+              ),
+            },
           }
-        : {}),
-      ...(summary?.delivery
-        ? { delivery: formatDays(summary.delivery.min, summary.delivery.max) }
         : {}),
       ...(summary ? { stock: stockText(summary) } : {}),
       ...(Object.keys(attributes).length > 0 ? { attributes } : {}),
@@ -171,8 +184,8 @@ export function modelCompareOutput(
     value: {
       compared,
       ...(shared.length > 0 ? { shared: Object.fromEntries(shared) } : {}),
-      ...(cheapest === undefined ? {} : { cheapest }),
-      ...(fastest === undefined ? {} : { fastest }),
+      ...(cheapest.length > 0 ? { cheapestProduct: winnerText(cheapest) } : {}),
+      ...(fastest.length > 0 ? { fastestProduct: winnerText(fastest) } : {}),
     },
   };
 }
