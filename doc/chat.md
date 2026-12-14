@@ -113,8 +113,8 @@ never closes the block, is not handled: its text shows as reasoning.
 
 The agent is the shop agent of the [agent page](agent.md): a short system
 prompt (enriched before each turn with live cart context by `prepareCall`), the
-whole chat as history, and the six tools `listCategories`, `searchProducts`,
-`addToCart`, `removeFromCart`, `clearCart`, and `viewCart`. One agent exists per
+whole chat as history, and the seven tools `listCategories`, `searchProducts`,
+`compareProducts`, `addToCart`, `removeFromCart`, `clearCart`, and `viewCart`. One agent exists per
 loaded model; the shop (product numbers and actions) outlives it, so a model
 switch keeps the numbers. The shop gets the tRPC client, the query client, the
 cart controls, and the shared product number registry from `CartProvider`.
@@ -159,6 +159,15 @@ in-stock offers show "Out of stock" in place of a price. Card Add buttons call
 out of stock) and cart sheet controls (more, fewer, remove, clear cart) mutate
 the cart store directly without injecting synthetic tool calls into the chat;
 the model sees the live cart on the next turn via `prepareCall`.
+`compareProducts` adds one comparison card instead (`ProductCompare`, same
+`Card` as the product cards): a table with one column per product (number,
+name, brand) and rows for the lowest in-stock price ("Best price"), delivery
+("Fastest"), shipping of the cheapest offer, stock, the number of variants,
+and every attribute that differs; what all products share is said once below
+("Same for all: …"). It scrolls sideways inside the card, with the row labels
+sticking to the left, so four products fit a phone. It has no Add buttons and
+shows nothing when the call returns `{ error }` or fewer than two valid
+products.
 The cart is a button with an item count in the page header, next to the theme
 toggle. The count is the sum of the quantities in the local store. The sheet
 shows the cart as `cart.validate` quotes it: `useCartQuote`
@@ -192,7 +201,7 @@ page](agent.md#cart)), and the sheet quotes them again when it opens.
 The end-to-end driver relies on these hooks: `data-testid` `chat` (with
 `data-model-ready`, `data-busy`, and `data-search-state`), `chat-input`,
 `chat-send`, `chat-entry` (with `data-role`), `chat-new`, `tool-call` (with the
-call as JSON in `data-call`), `product-card`, `cart-open`, `cart-count`,
+call as JSON in `data-call`), `product-card`, `product-compare`, `cart-open`, `cart-count`,
 `cart-clear`, `cart-group`, `cart-line`, and `shipping-nudge`.
 
 [Model switching](../src/agent/models/session.ts) · [Engines](../src/agent/models/engines/) · [Agent](agent.md) ·

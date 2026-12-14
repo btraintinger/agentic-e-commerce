@@ -11,17 +11,18 @@ writes the answer itself.
 
 1. `useChat` sends the whole history through the `DirectChatTransport`.
 2. Before each turn, `ToolLoopAgent`'s `prepareCall` adds a short fixed system
-   prompt: the model is the assistant of an English web shop, uses the six
-   tools to browse categories, search, and manage the cart, prices are in
-   euros, products are referred to by their number `#n`, and search understands
-   meaning, so a vague wish is searched in the user's own words. Found products
-   are shown as cards, so the model must not repeat them and ends with one short
-   friendly sentence suggesting a next step or offering more help. `prepareCall`
+   prompt: the model is the assistant of an English web shop, uses the seven
+   tools to browse categories, search, compare products by number, and manage
+   the cart, prices are in euros, products are referred to by their number
+   `#n`, and search understands meaning, so a vague wish is searched in the
+   user's own words. Found and compared products are shown as cards, so the
+   model must not repeat them and ends with one short friendly sentence
+   suggesting a next step or offering more help. `prepareCall`
    always appends a compact live `Current cart:` block (`Current cart: empty.`
    when empty, or the current item lines and issues without totals/shipping —
    quoting once or reusing the TanStack Query cache and assigning `#n` numbers
    to persisted items — so `viewCart` is still used when checking final prices,
-   shipping, and delivery). All six tools are always available. Earlier tool
+   shipping, and delivery). All seven tools are always available. Earlier tool
    calls and results are part of the history.
 3. The model calls a tool, for example
    `searchProducts({ query: "rain jacket", maxPriceEur: 150 })`.
@@ -34,7 +35,7 @@ writes the answer itself.
    option for thinking; the thinking switch of the chat decides (see
    [chat page](chat.md)).
 7. The chat shows the reasoning, one foldable line per tool call, product cards
-   under each search, and the model's text.
+   under each search, a comparison card under each comparison, and the model's text.
 
 ## References
 
@@ -67,14 +68,15 @@ and names.
 
 ## Tools
 
-| Tool             | Input                                                              | Returns                                         |
-| ---------------- | ------------------------------------------------------------------ | ----------------------------------------------- |
-| `listCategories` | none                                                               | `{ categories }` sorted by name, or `{ error }` |
-| `searchProducts` | `query`, optional `minPriceEur`, `maxPriceEur` (> 0)               | `{ products }` with up to 5 products            |
-| `addToCart`      | `product`, optional `variant`, `vendor`, `quantity` (default 1)    | `{ action, ...cartView }`, or `{ error }`       |
-| `removeFromCart` | `product`, optional `variant`, `vendor`, `quantity` (omit = whole) | `{ action, ...cartView }`, or `{ error }`       |
-| `clearCart`      | none                                                               | `{ action, ...emptyCartView }` (0 server RPC)   |
-| `viewCart`       | none                                                               | The quoted cart, or `{ error }`                 |
+| Tool              | Input                                                              | Returns                                            |
+| ----------------- | ------------------------------------------------------------------ | -------------------------------------------------- |
+| `listCategories`  | none                                                               | `{ categories }` sorted by name, or `{ error }`    |
+| `searchProducts`  | `query`, optional `minPriceEur`, `maxPriceEur` (> 0)               | `{ products }` with up to 5 products               |
+| `compareProducts` | `products`: 2–4 product numbers                                    | `{ products }` of the catalog data, or `{ error }` |
+| `addToCart`       | `product`, optional `variant`, `vendor`, `quantity` (default 1)    | `{ action, ...cartView }`, or `{ error }`          |
+| `removeFromCart`  | `product`, optional `variant`, `vendor`, `quantity` (omit = whole) | `{ action, ...cartView }`, or `{ error }`          |
+| `clearCart`       | none                                                               | `{ action, ...emptyCartView }` (0 server RPC)      |
+| `viewCart`        | none                                                               | The quoted cart, or `{ error }`                    |
 
 `addToCart` adds `quantity` onto what is already in the cart; `removeFromCart`
 subtracts `quantity` (or removes the entire line when omitted). A resulting
@@ -128,6 +130,21 @@ anyway" works; the range of the latest search only decides which offer is taken
 when no vendor is named (an offer inside the range, else the cheapest in stock).
 A search with a lowest price above the highest, or with a failing request,
 returns `{ error }`.
+
+`compareProducts` takes 2 to 4 product numbers and returns `{ products }`: the
+same full product views a search returns (all variants and offers), built from
+the data the chat already fetched for each number, not from the model's memory.
+It makes no request. A wrong request is an `{ error }` the model can read: fewer
+than 2 or more than 4 numbers, a number named twice, an unknown number (as for
+the other tools), or a product known only from the cart (a fresh chat), which
+the model must find with `searchProducts` first. The chat derives the comparison
+from the views with `comparisonOf` (`src/agent/views/compare.ts`): per product
+the cheapest offer in stock (its price and shipping), the fastest delivery in
+stock, the stock level and the variants in stock; the attributes all products
+share (said once) and those that differ (one row each); the cheapest and the
+fastest product, none on a tie. An attribute that varies between the variants
+of any product, such as the size, is not compared for a product with one
+variant. The comparison card of the chat shows it (see [chat page](chat.md)).
 
 The cart that `viewCart` and the cart mutation tools return (and that the UI
 tool-call trace displays) is the full `cart.validate` quote of the cart (no
@@ -196,6 +213,14 @@ has (for example `color` and `gender` of a shoe) are said once for the product,
 unless the product has that key with another value; then it stays on the
 variants.
 
+`compareProducts` has a `toModelOutput` too (`modelCompareOutput`): per product
+the number, name, brand, lowest in-stock price (`from`), the shipping of that
+offer, the fastest delivery, a stock text (`2 of 3 variants in stock`, plus
+`few left`), and only the differing attributes; what all share is said once in
+`shared`, and `cheapest` and `fastest` name a product number. Four products
+with seven variants each take about 1,050 characters (full result: 12,000;
+bound in `test/unit/agent/compare.test.ts` at 1,200).
+
 Similarly, every cart tool (`addToCart`, `removeFromCart`, `clearCart`,
 `viewCart`) uses `modelCartOutput` as its `toModelOutput`: the UI trace keeps
 the structured `CartView`, while the model history formats it once into a
@@ -247,16 +272,19 @@ off into reasoning parts and shown in the chat.
 | `shop/resolve.ts`           | Price filtering and variant/offer resolution                                  |
 | `shop/search.ts`            | Product search: price limits, semantic input, numbering                       |
 | `views/types.ts`            | Structured product, category, and cart view types and runtime guards          |
+| `views/compare.ts`          | `comparisonOf`: cheapest, fastest, shared and differing attributes            |
+| `views/attributes.ts`       | `sharedAttributes`: what all variants or products have in common              |
 | `views/mappers.ts`          | Mappers from catalog and cart responses to structured agent views             |
 | `views/model-format.ts`     | Compact formatted tool outputs and live cart context for the model            |
 | `views/index.ts`            | Re-exports of view types, mappers, and model formatters                       |
 | `tools/list-categories.ts`  | The `listCategories` tool: schema, description, shop call                     |
 | `tools/search-products.ts`  | The `searchProducts` tool: schema, description, shop call                     |
+| `tools/compare-products.ts` | The `compareProducts` tool                                                    |
 | `tools/add-to-cart.ts`      | The `addToCart` tool                                                          |
 | `tools/remove-from-cart.ts` | The `removeFromCart` tool                                                     |
 | `tools/clear-cart.ts`       | The `clearCart` tool                                                          |
 | `tools/view-cart.ts`        | The `viewCart` tool                                                           |
-| `tools/index.ts`            | `createShopTools`, which assembles the six tools                              |
+| `tools/index.ts`            | `createShopTools`, which assembles the seven tools                            |
 
 Shared catalog types (`src/catalog/types.ts`) and the reactive product number
 registry (`src/catalog/numbers.ts`) live in `src/catalog/`; the cart store,
