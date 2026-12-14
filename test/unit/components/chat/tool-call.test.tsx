@@ -11,6 +11,7 @@ import {
   expandVariants,
   found,
   hoodie,
+  premium,
   textbox,
 } from "../../../support/chat-fixtures";
 
@@ -287,4 +288,73 @@ test("keeps product card Add buttons disabled outside ProductActionsProvider", a
   const buttons = screen.getAllByRole("button", { name: /^Add / });
   expect(buttons.length).toBeGreaterThan(0);
   for (const button of buttons) expect(button).toBeDisabled();
+});
+
+const compareInput = { products: [1, 2] };
+
+test("shows the comparison view of compareProducts below the trace line", async () => {
+  const user = userEvent.setup();
+  render(
+    <ToolCall
+      part={{
+        type: "tool-compareProducts",
+        toolCallId: "1",
+        state: "output-available",
+        input: compareInput,
+        output: { products: [hoodie, premium] },
+      }}
+      running={false}
+    />,
+  );
+
+  expect(
+    screen.getByRole("table", { name: "Product comparison" }),
+  ).toBeInTheDocument();
+  expect(screen.getByTestId("product-compare")).toHaveTextContent("JKU Hoodie");
+  expect(screen.queryByTestId("product-card")).not.toBeInTheDocument();
+  expect(
+    JSON.parse(screen.getByTestId("tool-call").dataset.call ?? ""),
+  ).toEqual({ tool: "compareProducts", input: compareInput });
+
+  await user.click(screen.getByRole("button", { name: /Ran compareProducts/ }));
+  expect(await screen.findByText(/"name": "JKU Hoodie"/)).toBeInTheDocument();
+});
+
+test.each([
+  ["an error", { error: "No product 9. Known: 1–2." }],
+  ["a single product", { products: [hoodie] }],
+  ["malformed products", { products: [hoodie, { broken: true }] }],
+])("shows no comparison for %s", (_, output) => {
+  render(
+    <ToolCall
+      part={{
+        type: "tool-compareProducts",
+        toolCallId: "1",
+        state: "output-available",
+        input: compareInput,
+        output,
+      }}
+      running={false}
+    />,
+  );
+
+  expect(screen.queryByTestId("product-compare")).not.toBeInTheDocument();
+  expect(screen.getByTestId("tool-call")).toBeInTheDocument();
+});
+
+test("shows no comparison when the tool call failed", () => {
+  render(
+    <ToolCall
+      part={{
+        type: "tool-compareProducts",
+        toolCallId: "1",
+        state: "output-error",
+        input: compareInput,
+        errorText: "Invalid input",
+      }}
+      running={false}
+    />,
+  );
+
+  expect(screen.queryByTestId("product-compare")).not.toBeInTheDocument();
 });

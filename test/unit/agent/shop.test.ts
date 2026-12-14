@@ -992,3 +992,54 @@ test("listCategories returns TRPCClientError as error output and rethrows other 
   vi.spyOn(queryClient, "fetchQuery").mockRejectedValueOnce(boom);
   await expect(shop.listCategories()).rejects.toThrow("Unexpected failure");
 });
+
+test("compareProducts returns the numbered products with all variants and offers", async () => {
+  const { shop } = await found();
+
+  const result = shop.compareProducts({ products: [2, 1] });
+
+  if ("error" in result) throw new Error(result.error);
+  expect(result.products.map(({ product, name }) => [product, name])).toEqual([
+    [2, "Mug"],
+    [1, "Rain Jacket"],
+  ]);
+  expect(result.products[1]?.variants).toHaveLength(3);
+  expect(result.products[1]?.variants[0]?.offers).toHaveLength(3);
+});
+
+test("compareProducts says which numbers it does not know and which it got twice", async () => {
+  const { shop } = await found();
+
+  expect(shop.compareProducts({ products: [1, 9] })).toEqual({
+    error: "No product 9. Known: 1–2.",
+  });
+  expect(shop.compareProducts({ products: [1, 2, 1] })).toEqual({
+    error: "Product 1 named more than once. Name each product once.",
+  });
+  expect(shop.compareProducts({ products: [1, 2, 2, 1] })).toEqual({
+    error: "Products 2, 1 named more than once. Name each product once.",
+  });
+});
+
+test("compareProducts needs two to four products", async () => {
+  const { shop } = await found();
+
+  expect(shop.compareProducts({ products: [1] })).toEqual({
+    error: "Compare 2 to 4 products, not 1. Name them by their numbers.",
+  });
+  expect(shop.compareProducts({ products: [1, 2, 3, 4, 5] })).toEqual({
+    error: "Compare 2 to 4 products, not 5. Name them by their numbers.",
+  });
+});
+
+test("compareProducts asks for a search when a product is only known from the cart", async () => {
+  const { shop, cart } = setup([jacket, mug]);
+  cart.add("o-mug", 1);
+  cart.add("o-navy-m-nord", 1);
+  await shop.cartSummary();
+
+  expect(shop.compareProducts({ products: [1, 2] })).toEqual({
+    error:
+      "Product 1 has no details in this chat. Use searchProducts to find it again, then compare.",
+  });
+});

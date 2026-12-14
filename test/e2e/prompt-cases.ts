@@ -17,6 +17,12 @@ export const conversation: Turn[] = [
     cartCount: 0,
   },
   {
+    message: "Compare product 1 and 2",
+    tool: "compareProducts",
+    input: { products: [1, 2] },
+    cartCount: 0,
+  },
+  {
     message: "Add product 2 to the cart",
     tool: "addToCart",
     input: { product: 2 },

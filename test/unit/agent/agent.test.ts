@@ -449,6 +449,56 @@ test("the model keeps a compact search and cart result in history while the chat
   expect(history).not.toContain("shippingAndPackageTax");
 });
 
+test("the model can compare found products by number and keeps a compact comparison", async () => {
+  const { send, model } = setup([
+    search,
+    { tool: "compareProducts", input: { products: [2, 1] } },
+    "Both are in the comparison.",
+    "Sure.",
+  ]);
+
+  const parts = await send("Compare 2 and 1");
+  await send("Thanks");
+
+  expect(parts.map(({ type }) => type)).toEqual([
+    "tool-searchProducts",
+    "tool-compareProducts",
+    "text",
+  ]);
+  expect(parts[1]).toMatchObject({
+    state: "output-available",
+    output: {
+      products: [
+        { product: 2, name: "Mug", variants: [{ offers: [{ id: "o-mug" }] }] },
+        { product: 1, name: "Rain Jacket" },
+      ],
+    },
+  });
+  const history = JSON.stringify(model.doStreamCalls.at(-1)?.prompt);
+  expect(history).toContain('"cheapest":2');
+  expect(history).not.toContain("o-mug");
+});
+
+test("a comparison of unknown or repeated numbers is a tool output with an error the model can read", async () => {
+  const { send } = setup([
+    search,
+    { tool: "compareProducts", input: { products: [1, 7] } },
+    { tool: "compareProducts", input: { products: [1, 1] } },
+    "Sorry.",
+  ]);
+
+  const parts = await send("Compare 1 and 7");
+
+  expect(parts[1]).toMatchObject({
+    output: { error: "No product 7. Known: 1–2." },
+  });
+  expect(parts[2]).toMatchObject({
+    output: {
+      error: "Product 1 named more than once. Name each product once.",
+    },
+  });
+});
+
 test("the model can read the final price of the cart before it answers", async () => {
   const { send } = setup([
     search,
