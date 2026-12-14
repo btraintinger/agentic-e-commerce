@@ -108,3 +108,61 @@ test("renders a markdown table with the native table of Streamdown", () => {
   ).toHaveAttribute("data-streamdown", "table");
   expect(container.querySelector(".typeset-scroll")).toBeNull();
 });
+
+const align = (cell: HTMLElement) => cell.style.textAlign;
+
+test("keeps the explicit alignment of a markdown table column", () => {
+  render(<Markdown>{"| A | B |\n|:-:|--:|\n| x | y |\n"}</Markdown>);
+
+  expect(align(screen.getByRole("cell", { name: "x" }))).toBe("center");
+  expect(align(screen.getByRole("cell", { name: "y" }))).toBe("right");
+});
+
+test("right-aligns a column of numbers and prices, header included", () => {
+  render(
+    <Markdown>
+      {
+        "| Name | Price |\n|---|---|\n| Shoe | €94.90 |\n| Boot | 1,299 € |\n| Sock | — |\n"
+      }
+    </Markdown>,
+  );
+
+  expect(align(screen.getByRole("columnheader", { name: "Price" }))).toBe(
+    "right",
+  );
+  expect(align(screen.getByRole("cell", { name: "€94.90" }))).toBe("right");
+  expect(align(screen.getByRole("columnheader", { name: "Name" }))).toBe("");
+  expect(align(screen.getByRole("cell", { name: "Shoe" }))).toBe("");
+});
+
+test("keeps a mixed column left-aligned", () => {
+  render(
+    <Markdown>
+      {"| A | Days |\n|---|---|\n| x | 2–4 days |\n| y | 3 |\n"}
+    </Markdown>,
+  );
+
+  expect(align(screen.getByRole("cell", { name: "3" }))).toBe("");
+});
+
+test("lets only fully arrived rows decide while streaming", () => {
+  const table = "| A | N |\n|---|---|\n| x | 1 |\n| y | 2–4 days |\n";
+  const { rerender } = render(<Markdown streaming>{table}</Markdown>);
+  expect(align(screen.getByRole("cell", { name: "1" }))).toBe("right");
+
+  rerender(<Markdown>{table}</Markdown>);
+  expect(align(screen.getByRole("cell", { name: "1" }))).toBe("");
+});
+
+test("keeps a wide table inside its horizontal scroll container", () => {
+  const { container } = render(
+    <Markdown>{"| A | B |\n|---|---|\n| 1 | 2 |\n"}</Markdown>,
+  );
+
+  const scroll = container.querySelector(
+    "[data-streamdown=table-wrapper] > div",
+  );
+  expect(scroll).toContainElement(
+    container.querySelector("[data-streamdown=table]"),
+  );
+});
